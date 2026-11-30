@@ -1,0 +1,37 @@
+# Replace previous handoff schedulers. Native DSH policies are untouched.
+- id: session-handoff
+  disabled: true
+- id: session-handoff-native
+  disabled: true
+- insert:
+    - id: session-handoff-native-continuous
+      name: dsh-handoff-native-continuous
+      config:
+        nativeCompactionEnabled: true
+        # Legacy handoff metrics stay at their original defaults while native
+        # scheduling uses a separate threshold set that survives switch-off.
+        turnsWatch: 10
+        turnsSoft: 20
+        turnsUrgent: 30
+        stepsWatch: 250
+        stepsSoft: 500
+        stepsUrgent: 900
+        contextWatch: 0.40
+        contextSoft: 0.60
+        contextUrgent: 0.85
+        nativeTurnsSoft: 85
+        nativeStepsSoft: 94
+        nativeContextSoft: 0.90
+        handoffDir: .dsh/handoffs
+        language: zh
+        handoffPrompt: ''
+        concludeTurn: true
+        autoOpenNewSession: true
+        transcript: true
+        transcriptMaxChars: 120000
+        transcriptReasoning: false
+        transcriptToolOutput: true
+        subagents: interrupt
+        subagentTakeover: true
+        subagentMaxItems: 8
+        subagentChars: 900
