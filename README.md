@@ -4,7 +4,13 @@
 
 **默认已开启：85 轮 / 94 步 / 90% 上下文，任一达到即进入待触发状态。安装后无需再切换开关。** 升级时请保留自己已保存的设置。
 
-## 安装 v1.2.1
+v1.2.2 修复输入框底部状态条因缺少 Cordis 远端命名空间依赖而渲染失败的问题，并保留现有界面与压缩设置。
+
+验证记录说明：下文的全新临时配置安装与 Desktop HTTPS 网络记录来自 v1.2.1。v1.2.2 已完成本机升级验证、43 项源码测试、2 项官方压缩运行时集成测试和 1 项真实 Cordis 客户端依赖回归；未完成浏览器视觉验收。
+
+Validation scope: clean-profile installation and the Desktop HTTPS network result below were recorded for v1.2.1. Version 1.2.2 passed a local upgrade, 43 portable tests, two installed compaction integration tests and one real-Cordis namespace/lifecycle regression; browser visual checks remain unverified.
+
+## 安装 v1.2.2
 
 已实测的 DSH 版本是 **0.2.2-rc.5**。包声明的兼容范围不代表范围内所有版本都已验收；需要 Host 提供官方 `@deepseek-ai/dsh-compaction` peer、会话投影、ConfigEditor 及对应命令/会话接口。插件不携带另一份 DSH 压缩引擎，也不依赖作者机器的安装路径。
 
@@ -12,13 +18,13 @@
 2. 将以下 HTTPS Release 压缩包 URL 作为安装目标提交给管理器：
 
    ```text
-   https://github.com/hutaodog/dsh-handoff-native-continuous/releases/download/v1.2.1/dsh-handoff-native-continuous-1.2.1.tgz
+   https://github.com/hutaodog/dsh-handoff-native-continuous/releases/download/v1.2.2/dsh-handoff-native-continuous-1.2.2.tgz
    ```
 
 3. 等待管理器完成安装与启用；若提示需要重启，先重启 DSH。更新已有 JavaScript 包后也应按管理器提示重启，再刷新页面加载新的客户端。
 4. 打开输入框底部的 **原生压缩** 入口，确认开关“已开启”、阈值为 **85 / 94 / 90%**。也可用 `/handoff-native status` 读取 Host 实际设置。低于阈值时“等待达到压缩阈值”是正常状态。
 
-这是 bundle 管理器支持的 tarball package spec。也可以先在 [Release 页面](https://github.com/hutaodog/dsh-handoff-native-continuous/releases/tag/v1.2.1) 下载 `.tgz`，再把该文件在 **DSH Host 所在机器上的绝对路径** 填入相同的安装目标栏；例如 Windows 下载目录中的 `C:\Downloads\dsh-handoff-native-continuous-1.2.1.tgz`。无需解压或修改设置。远程连接 Host 时，文件也必须先放到 Host 机器上。
+这是 bundle 管理器支持的 tarball package spec。也可以先在 [Release 页面](https://github.com/hutaodog/dsh-handoff-native-continuous/releases/tag/v1.2.2) 下载 `.tgz`，再把该文件在 **DSH Host 所在机器上的绝对路径** 填入相同的安装目标栏；例如 Windows 下载目录中的 `C:\Downloads\dsh-handoff-native-continuous-1.2.2.tgz`。无需解压或修改设置。远程连接 Host 时，文件也必须先放到 Host 机器上。
 
 已验证公开附件可匿名下载且 SHA-256 匹配，并通过官方安装流程在全新临时配置中从本地 `.tgz` 安装成功，默认值保持开启 / 85 / 94 / 90%。使用 Desktop 默认安装流程的 HTTPS 复测在本机遇到 `ECONNRESET`（连接重置），到达 90 秒测试边界后退出，因此 URL 直装未通过本机验收。推荐使用上面已验证的下载后本地文件安装方式；这条网络记录不代表其他环境必然失败。
 
@@ -73,6 +79,8 @@ npm pack --dry-run
 CI 配置在 Windows / Ubuntu、Node.js 22 / 24 上运行以上检查；发布后的实际执行结果以 GitHub Actions 为准，不自动覆盖真实 DSH 集成验证。
 
 `npm run test:runtime` 单独要求本机已安装 DSH，并提供指向该运行版本的 `DSH_INSTALL_DIR`。Desktop 的 `app.asar` 布局需要使用该安装的 Electron 运行时及 `ELECTRON_RUN_AS_NODE=1`，不能以普通 Node 代替。该测试不安装或复制 DSH 库，也不在通用 CI 中假装通过。
+
+同样的安装版运行环境中，可用 `node --test test/installed-client-runtime.cjs` 单独运行客户端依赖回归。它使用真实 Cordis 服务与注入守卫，复现旧的两个命名空间权限错误，再用实际 `client.js` 的依赖声明验证就绪、卸载和重新加载；不模拟 React/DOM，也不代表浏览器视觉验收。
 
 ## English quick start
 

@@ -1,6 +1,6 @@
 {
   "name": "dsh-handoff-native-continuous",
-  "version": "1.2.1",
+  "version": "1.2.2",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/hutaodog/dsh-handoff-native-continuous.git"
@@ -14,7 +14,7 @@
     "check": "node --check index.js && node --check native-compaction.js && node --check client.js",
     "test:runtime": "node test/installed-runtime.cjs"
   },
-  "description": "Persistent threshold switch for official DSH compaction at safe in-turn step boundaries, with automatic continuation in the same conversation and unchanged native policies.",
+  "description": "DeepSeek Harness 会话原生压缩插件：默认开启，达到 85 轮、94 步或 90% 上下文后，在安全步骤边界调用官方压缩并继续当前会话。支持保存开关和手动交接，保留 DSH 原生压缩策略。",
   "type": "module",
   "license": "MIT",
   "exports": {
@@ -49,7 +49,8 @@
       "platform": "web",
       "immediately": true,
       "inject": [
-        "@deepseek-ai/dsh-client-ui-conversation"
+        "@deepseek-ai/dsh-client-ui-conversation",
+        "@deepseek-ai/dsh-api-remotes"
       ]
     }
   }

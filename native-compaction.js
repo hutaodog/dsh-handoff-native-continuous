@@ -284,7 +284,7 @@ export function createNativeController(ctx, config, { getState, now = Date.now, 
           if (request.method !== 'GET') { response.writeHead(405, { Allow: 'GET' }); response.end(); return }
           const native = engine()
           response.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' })
-          response.end(JSON.stringify({ plugin: 'dsh-handoff-native-continuous', version: '1.2.1', ...status(),
+          response.end(JSON.stringify({ plugin: 'dsh-handoff-native-continuous', version: '1.2.2', ...status(),
             nativeBackend: native?.constructor?.name ?? null,
             nativePolicy: native?.config === undefined ? null : {
               thresholdRatio: native.config.thresholdRatio, headroomTokens: native.config.headroomTokens,

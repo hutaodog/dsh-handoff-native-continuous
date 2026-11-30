@@ -1327,10 +1327,10 @@ window.__ModuleLoader__.load({
     `
 
     return {
-      // Only the slot registry is required. locale, uiWorkspace and sessions are
-      // read defensively so a newer Web shell that renames one cannot stop the
-      // strip from mounting.
-      inject: ['slots'],
+      // Cordis guards remote namespaces even when the root service is obtained
+      // with ctx.get(). Declare both namespaces so render-time capability checks
+      // are permitted and the strip follows their mount/unmount lifecycle.
+      inject: ['slots', 'remote', 'remote.commands', 'remote.session'],
       apply(ctx) {
         const locale = serviceOf(ctx, 'locale')
         const translate = locale?.bind?.('session-handoff')
