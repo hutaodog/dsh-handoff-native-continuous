@@ -3,7 +3,7 @@
  *
  * The host-owned `sessionHandoffPressure` projection supplies configuration,
  * counters and status. Native-mode changes use the direct Host command plane;
- * only an explicit manual handoff uses the composer and the model.
+ * only a confirmed manual handoff sends a separate message to the model.
  */
 
 window.__ModuleLoader__.load({
@@ -27,6 +27,43 @@ window.__ModuleLoader__.load({
     }
 
     const PROJECTION_KEY = 'sessionHandoffPressure'
+    const REQUEST_TIMEOUT_MS = 15000
+
+    // BEGIN CLIENT ACTION HELPERS — no React, DOM, or composer dependencies.
+    function resolveHandoffPrompt(template, { context, turn, step, level, modeInstruction = '' }) {
+      const prompt = template
+        .replaceAll('{pct}', context)
+        .replaceAll('{turn}', String(turn))
+        .replaceAll('{step}', String(step))
+        .replaceAll('{level}', level)
+      return modeInstruction === '' ? prompt : `${prompt}\n\n${modeInstruction}`
+    }
+
+    function withRequestTimeout(run, timeoutText, timeoutMs = REQUEST_TIMEOUT_MS) {
+      return new Promise((resolve, reject) => {
+        const timer = setTimeout(() => reject(new Error(timeoutText)), timeoutMs)
+        Promise.resolve().then(run).then(
+          (value) => { clearTimeout(timer); resolve(value) },
+          (error) => { clearTimeout(timer); reject(error) },
+        )
+      })
+    }
+
+    async function submitHandoffRequest(remote, preview, sessionId, messages, timeoutMs = REQUEST_TIMEOUT_MS) {
+      if (typeof remote?.session?.prompt !== 'function') throw new Error(messages.unavailable)
+      const reply = await withRequestTimeout(() => remote.session.prompt({
+        requestId: preview.requestId,
+        sessionId,
+        mode: 'queue',
+        content: [{ type: 'text', text: preview.prompt }],
+      }), messages.timeout, timeoutMs)
+      if (reply?.ok !== true) {
+        throw new Error(typeof reply?.error?.message === 'string' ? reply.error.message : messages.invalid)
+      }
+      if (reply.value?.accepted !== true) throw new Error(messages.invalid)
+      return reply.value
+    }
+    // END CLIENT ACTION HELPERS
 
     const DICT = {
       zh: {
@@ -66,8 +103,22 @@ window.__ModuleLoader__.load({
         open: '查看',
         close: '关闭',
         aria: '会话交接状态',
-        note: '点击后会发送一条交接指令；模型会先判断当前是否处于可安全停下的检查点。',
-        unavailable: '当前会话不可输入，无法发起交接。',
+        note: '先预览交接指令，确认后单独发送给模型；输入框中的草稿、引用和附件会保留。',
+        unavailable: 'Host 会话消息服务不可用，当前无法发送交接请求。',
+        previewTitle: '确认手动交接',
+        previewNote: '以下指令会请求模型在安全检查点创建新会话。这不是原生压缩操作；输入框内容不会发送或覆盖。',
+        previewSourceDefault: '提示词来源：内置默认文案',
+        previewSourceCustom: '提示词来源：此设备保存的自定义文案',
+        previewSourceConfig: '提示词来源：Host 插件配置',
+        previewBack: '返回',
+        handoffConfirm: '发送交接请求（新会话）',
+        handoffSending: '正在提交交接请求…',
+        handoffAccepted: '交接请求已受理；模型会先检查是否适合交接。',
+        handoffSendFailed: '交接请求未确认：{reason}',
+        handoffInvalidResult: 'Host 未确认交接请求已受理。',
+        handoffTimeout: '等待 Host 受理超时，结果未知。请先检查会话消息或队列；不要重复发送。',
+        handoffIdentityUnavailable: '浏览器无法生成请求标识，当前无法发送交接请求。',
+        openNewFailed: '无法打开新会话：{reason}',
         handoffPrompt: '当前会话压力等级：{level}（上下文 {pct}，{turn} 轮，{step} 步）。请现在执行会话交接：先判断当前是否处于可安全停下的检查点；如果是，就写一份完整交接文档并调用 session_handoff 开启新会话；如果不是，请说明还差哪一步，完成后再交接。',
         promptTitle: '交接提示词',
         promptEdit: '编辑',
@@ -88,6 +139,7 @@ window.__ModuleLoader__.load({
         nativeSaved: '已保存',
         nativeSaveFailed: '保存失败：{reason}',
         nativeProjectionTimeout: 'Host 投影尚未确认设置，请稍后重试。当前开关仍显示 Host 实际状态。',
+        nativeRequestTimeout: 'Host 保存请求超时，结果尚未确认。当前开关仍显示 Host 实际状态。',
         nativeRemoteUnavailable: '当前无法连接 Host 命令服务。',
         nativeSettingsUnavailable: 'Host 设置服务不可用，当前无法保存开关。',
         nativeCommandUnavailable: 'Host 未提供 /handoff-native 命令。',
@@ -112,7 +164,7 @@ window.__ModuleLoader__.load({
         manualHandoff: '手动交接',
         manualHandoffPending: '手动交接中…',
         manualHandoffDone: '手动交接已完成',
-        manualHandoffNote: '仅点击「手动交接」会向模型发送交接指令。',
+        manualHandoffNote: '点击「手动交接」先预览，确认后才向模型发送新会话交接请求。',
       },
       en: {
         title: 'Session handoff',
@@ -151,8 +203,22 @@ window.__ModuleLoader__.load({
         open: 'Details',
         close: 'Close',
         aria: 'Session handoff status',
-        note: 'Clicking sends a handoff request. The model first checks whether this is a safe checkpoint.',
-        unavailable: 'This session cannot accept input right now.',
+        note: 'Preview the handoff instruction, then confirm to send it separately. Composer drafts, references, and attachments are preserved.',
+        unavailable: 'The Host session message service is unavailable; the handoff request cannot be sent.',
+        previewTitle: 'Confirm manual handoff',
+        previewNote: 'This instruction asks the model to create a new session at a safe checkpoint. It does not run native compaction; composer content is neither sent nor replaced.',
+        previewSourceDefault: 'Instruction source: built-in wording',
+        previewSourceCustom: 'Instruction source: custom wording saved on this device',
+        previewSourceConfig: 'Instruction source: Host plugin config',
+        previewBack: 'Back',
+        handoffConfirm: 'Send handoff request (new session)',
+        handoffSending: 'Submitting handoff request…',
+        handoffAccepted: 'Handoff request accepted; the model will first check whether it is safe to hand off.',
+        handoffSendFailed: 'Handoff request unconfirmed: {reason}',
+        handoffInvalidResult: 'The Host has not confirmed acceptance of the handoff request.',
+        handoffTimeout: 'Timed out waiting for Host acceptance; the outcome is unknown. Check the conversation or queue before sending again.',
+        handoffIdentityUnavailable: 'The browser cannot create a request identity; the handoff request cannot be sent.',
+        openNewFailed: 'Could not open the new session: {reason}',
         handoffPrompt: 'Current session pressure: {level} (context {pct}, {turn} turns, {step} steps). Please perform the session handoff now: first decide whether this is a safe checkpoint. If it is, write a complete handoff and call session_handoff to open a fresh session. If not, state exactly what remains, finish it, then hand off.',
         promptTitle: 'Handoff instruction',
         promptEdit: 'Edit',
@@ -173,6 +239,7 @@ window.__ModuleLoader__.load({
         nativeSaved: 'Saved',
         nativeSaveFailed: 'Save failed: {reason}',
         nativeProjectionTimeout: 'The Host projection has not confirmed the setting. Please retry later. The switch still shows the Host state.',
+        nativeRequestTimeout: 'The Host save request timed out; the result is unconfirmed. The switch still shows the Host state.',
         nativeRemoteUnavailable: 'The Host command service is unavailable.',
         nativeSettingsUnavailable: 'Host settings are unavailable; this switch cannot be saved.',
         nativeCommandUnavailable: 'The Host does not provide /handoff-native.',
@@ -197,7 +264,7 @@ window.__ModuleLoader__.load({
         manualHandoff: 'Manual handoff',
         manualHandoffPending: 'Manual handoff in progress…',
         manualHandoffDone: 'Manual handoff completed',
-        manualHandoffNote: 'Only Manual handoff sends a handoff instruction to the model.',
+        manualHandoffNote: 'Manual handoff opens a preview; only confirmation sends the request for a new session to the model.',
       },
     }
 
@@ -329,7 +396,7 @@ window.__ModuleLoader__.load({
     }
 
     function HandoffStrip(props) {
-      const { useProjection, inputActions, sessionId, t, getUiWorkspace, getSessions, executeNativeMode } = props
+      const { useProjection, sessionId, t, getUiWorkspace, getSessions, getRemote, executeNativeMode } = props
       const view = useProjection(PROJECTION_KEY)
       const native = view?.nativeCompaction
       // The Host projection is authoritative; never optimistically flip this.
@@ -344,11 +411,36 @@ window.__ModuleLoader__.load({
       const [editing, setEditing] = React.useState(false)
       const [draftPrompt, setDraftPrompt] = React.useState('')
       const [customPrompt, setCustomPrompt] = React.useState(readStoredPrompt())
+      const [preview, setPreview] = React.useState(null)
+      const [handoffSend, setHandoffSend] = React.useState({ status: 'idle', text: '' })
+      const handoffRequestRef = React.useRef(null)
       const rootRef = React.useRef(null)
+      const triggerRef = React.useRef(null)
+      const closeButtonRef = React.useRef(null)
+      const primaryButtonRef = React.useRef(null)
+      const previewRef = React.useRef(null)
+      const panelId = `dsh-handoff-panel-${sessionId}`
+      const previewId = `dsh-handoff-preview-${sessionId}`
+      const closePanel = React.useCallback((restoreFocus = true) => {
+        const active = document.activeElement
+        const shouldRestore = restoreFocus && (rootRef.current?.contains(active) || active === document.body)
+        setOpen(false)
+        // A late RPC must not take focus from a control chosen outside the panel.
+        if (shouldRestore) triggerRef.current?.focus()
+      }, [])
 
       React.useEffect(() => () => {
         nativeRequestRef.current = null
+        handoffRequestRef.current = null
       }, [sessionId])
+
+      React.useEffect(() => {
+        if (open) closeButtonRef.current?.focus()
+      }, [open])
+
+      React.useEffect(() => {
+        if (open && preview !== null) previewRef.current?.focus()
+      }, [open, preview])
 
       React.useEffect(() => {
         if (nativeSave.status === 'success' && nativeEnabled !== nativeSave.target) {
@@ -374,16 +466,17 @@ window.__ModuleLoader__.load({
         if (!open) return undefined
         const onKey = (event) => {
           if (event.key !== 'Escape') return
-          // Escape inside the prompt editor cancels the edit only; the panel
-          // stays open so a half-typed wording is not lost by accident.
+          event.stopPropagation()
           if (editing === true) {
             setEditing(false)
+            primaryButtonRef.current?.focus()
             return
           }
-          setOpen(false)
+          closePanel()
         }
         const onDown = (event) => {
-          if (rootRef.current !== null && !rootRef.current.contains(event.target)) setOpen(false)
+          // Outside clicks keep focus on the user's newly chosen control.
+          if (rootRef.current !== null && !rootRef.current.contains(event.target)) closePanel(false)
         }
         document.addEventListener('keydown', onKey)
         document.addEventListener('mousedown', onDown)
@@ -391,7 +484,7 @@ window.__ModuleLoader__.load({
           document.removeEventListener('keydown', onKey)
           document.removeEventListener('mousedown', onDown)
         }
-      }, [editing, open])
+      }, [closePanel, editing, open])
 
       React.useEffect(() => {
         if (nativeEnabled) return undefined
@@ -450,17 +543,25 @@ window.__ModuleLoader__.load({
         ? native?.available !== true || native.status === 'error' ? LEVEL_COLOR.urgent
           : native.status === 'running' ? LEVEL_COLOR.watch : LEVEL_COLOR[level] ?? LEVEL_COLOR.low
         : succeeded ? LEVEL_COLOR.low : LEVEL_COLOR[level] ?? LEVEL_COLOR.low
-      const canOpen = !nativeEnabled && succeeded && typeof view?.newSessionId === 'string' && view.newSessionId !== ''
+      const canOpen = succeeded && typeof view?.newSessionId === 'string' && view.newSessionId !== ''
       const panelTitle = nativeEnabled ? t('nativeTitle') : t('title')
-      const statusLabel = nativeEnabled ? t(nativeStatusKey) : succeeded ? t('done') : pending ? t('handoff') : levelLabel(t, level)
+      const handoffBusy = handoffSend.status === 'sending'
+      const statusLabel = nativeEnabled ? t(nativeStatusKey) : succeeded ? t('done')
+        : handoffBusy ? t('handoffSending') : pending ? t('handoff') : levelLabel(t, level)
       const pipLevel = nativeEnabled ? native?.status === 'running' ? 'pending' : level : succeeded ? 'done' : pending ? 'pending' : level
       const pipColor = nativeEnabled ? accent : succeeded ? LEVEL_COLOR.low : pending ? LEVEL_COLOR.recommended : LEVEL_COLOR[level] ?? LEVEL_COLOR.low
+      const remote = getRemote?.()
+      const commandAvailable = typeof remote?.commands?.execute === 'function'
+      const handoffAvailable = typeof remote?.session?.prompt === 'function'
+        && typeof globalThis.crypto?.randomUUID === 'function'
+      const handoffUnavailable = typeof remote?.session?.prompt !== 'function' ? t('unavailable')
+        : typeof globalThis.crypto?.randomUUID !== 'function' ? t('handoffIdentityUnavailable') : ''
       const nativeBusy = nativeSave.status === 'saving' || nativeSave.status === 'confirming'
       const nativeCanToggle = typeof native?.enabled === 'boolean' && native.settingsAvailable === true
-        && typeof executeNativeMode === 'function' && (nativeEnabled || native.available === true)
+        && commandAvailable && typeof executeNativeMode === 'function' && (nativeEnabled || native.available === true)
       const nativeUnavailable = typeof native?.enabled !== 'boolean' ? t('nativeWaiting')
         : native.settingsAvailable !== true ? t('nativeSettingsUnavailable')
-          : typeof executeNativeMode !== 'function' ? t('nativeRemoteUnavailable')
+          : !commandAvailable || typeof executeNativeMode !== 'function' ? t('nativeRemoteUnavailable')
             : native.available !== true ? native.unavailableReason || t('nativeUnavailable') : ''
       const nativeFeedback = nativeSave.status === 'saving' ? t('nativeSaving')
         : nativeSave.status === 'confirming' ? t('nativeConfirming')
@@ -473,7 +574,9 @@ window.__ModuleLoader__.load({
         nativeRequestRef.current = request
         setNativeSave({ status: 'saving', target: request.enabled, text: '' })
         try {
-          const execution = await executeNativeMode(request.enabled)
+          const execution = await withRequestTimeout(
+            () => executeNativeMode(request.enabled), t('nativeRequestTimeout'),
+          )
           if (nativeRequestRef.current !== request) return
           const result = execution?.result
           if (result?.kind !== 'success') {
@@ -518,39 +621,69 @@ window.__ModuleLoader__.load({
         setDraftPrompt(defaultPrompt)
       }, [defaultPrompt])
 
-      const requestHandoff = React.useCallback(() => {
-        if (inputActions === undefined || succeeded) return
-        let prompt = activePrompt
-          .replaceAll('{pct}', pct(ratio))
-          .replaceAll('{turn}', String(turn))
-          .replaceAll('{step}', String(step))
-          .replaceAll('{level}', levelLabel(t, level))
-        const chosen = presets.find((row) => row.id === preset)
-        if (!nativeEnabled && chosen !== undefined && chosen.broken !== true) {
-          prompt += `\n\n${t('modePrompt').replace('{name}', chosen.name ?? chosen.id).replaceAll('{id}', chosen.id)}`
+      const beginHandoffPreview = React.useCallback(() => {
+        if (!handoffAvailable || succeeded || pending || handoffRequestRef.current !== null) return
+        try {
+          const chosen = presets.find((row) => row.id === preset)
+          const modeInstruction = !nativeEnabled && chosen !== undefined && chosen.broken !== true
+            ? t('modePrompt').replace('{name}', chosen.name ?? chosen.id).replaceAll('{id}', chosen.id) : ''
+          const prompt = resolveHandoffPrompt(activePrompt, {
+            context: pct(ratio), turn, step, level: levelLabel(t, level), modeInstruction,
+          })
+          // Freeze the exact text and source being confirmed. Live counters,
+          // mode changes and later config updates cannot rewrite this preview.
+          setPreview(Object.freeze({
+            prompt,
+            source: t(customPrompt.trim() !== '' ? 'previewSourceCustom'
+              : configuredPrompt !== '' ? 'previewSourceConfig' : 'previewSourceDefault'),
+            requestId: globalThis.crypto.randomUUID(),
+          }))
+          setHandoffSend({ status: 'idle', text: '' })
+        } catch (error) {
+          setHandoffSend({ status: 'error', text: error instanceof Error ? error.message : String(error) })
         }
-        inputActions.setDraft(prompt)
-        inputActions.submit()
-        setSent(true)
-        setOpen(false)
-      }, [activePrompt, inputActions, level, nativeEnabled, preset, presets, ratio, step, succeeded, t, turn])
+      }, [activePrompt, configuredPrompt, customPrompt, handoffAvailable, level, nativeEnabled, pending, preset, presets, ratio, step, succeeded, t, turn])
+
+      const confirmHandoff = React.useCallback(async () => {
+        if (preview === null || succeeded || pending || handoffRequestRef.current !== null) return
+        const request = preview
+        handoffRequestRef.current = request
+        setHandoffSend({ status: 'sending', text: '' })
+        try {
+          await submitHandoffRequest(getRemote?.(), request, sessionId, {
+            unavailable: t('unavailable'), timeout: t('handoffTimeout'), invalid: t('handoffInvalidResult'),
+          })
+          if (handoffRequestRef.current !== request) return
+          handoffRequestRef.current = null
+          setSent(true)
+          setPreview(null)
+          setHandoffSend({ status: 'accepted', text: t('handoffAccepted') })
+          closePanel()
+        } catch (error) {
+          if (handoffRequestRef.current !== request) return
+          handoffRequestRef.current = null
+          setHandoffSend({ status: 'error', text: error instanceof Error ? error.message : String(error) })
+        }
+      }, [closePanel, getRemote, pending, preview, sessionId, succeeded, t])
 
       const openNewSession = React.useCallback(() => {
-        if (nativeEnabledRef.current) return
         const id = view?.newSessionId
         if (typeof id !== 'string' || id === '') return
         const api = getUiWorkspace?.()
-        if (typeof api?.openSession !== 'function') return
+        if (typeof api?.openSession !== 'function') {
+          setHandoffSend({ status: 'error', text: t('openNewFailed').replace('{reason}', t('unavailable')) })
+          return
+        }
         try {
           api.openSession(id)
         } catch {
           Promise.resolve(getSessions?.()?.refresh?.())
-            .then(() => {
-              if (!nativeEnabledRef.current) api.openSession(id)
-            })
-            .catch(() => {})
+            .then(() => api.openSession(id))
+            .catch((error) => setHandoffSend({
+              status: 'error', text: t('openNewFailed').replace('{reason}', String(error?.message ?? error)),
+            }))
         }
-      }, [getSessions, getUiWorkspace, view?.newSessionId])
+      }, [getSessions, getUiWorkspace, t, view?.newSessionId])
 
       if (view === undefined || view === null) {
         return h(
@@ -570,12 +703,17 @@ window.__ModuleLoader__.load({
         'div',
         { className: 'dsh-handoff-root', 'data-session-id': sessionId, ref: rootRef },
         h('style', { key: 'dsh-handoff-styles' }, styles),
+        h('span', { className: 'dsh-handoff-sr-only', role: 'status', 'aria-live': 'polite', 'aria-atomic': 'true' },
+          `${panelTitle} · ${statusLabel}${handoffSend.status === 'sending' ? ` · ${t('handoffSending')}`
+            : !succeeded && handoffSend.text ? ` · ${handoffSend.text}` : ''}`),
         open &&
           h(
             'div',
             {
+              id: panelId,
               className: 'dsh-handoff-pop',
               role: 'dialog',
+              'aria-modal': 'false',
               'aria-label': nativeEnabled ? t('nativeTitle') : t('aria'),
               style: { '--handoff-accent': accent },
             },
@@ -593,8 +731,9 @@ window.__ModuleLoader__.load({
                 {
                   type: 'button',
                   className: 'dsh-handoff-icon-button',
+                  ref: closeButtonRef,
                   'aria-label': t('close'),
-                  onClick: () => setOpen(false),
+                  onClick: () => closePanel(),
                 },
                 '×',
               ),
@@ -747,6 +886,34 @@ window.__ModuleLoader__.load({
               h('span', { className: 'dsh-handoff-arrow' }, '→'),
               h('span', null, t('step3')),
             ),
+            preview !== null && !succeeded && h(
+              'section',
+              { className: 'dsh-handoff-preview', 'aria-labelledby': previewId },
+              h('strong', { id: previewId }, t('previewTitle')),
+              h('p', null, t('previewNote')),
+              h('p', null, preview.source),
+              h('textarea', {
+                ref: previewRef,
+                className: 'dsh-handoff-prompt-input',
+                value: preview.prompt,
+                rows: 6,
+                readOnly: true,
+                'aria-label': t('promptTitle'),
+              }),
+            ),
+            (handoffSend.status !== 'idle' || handoffUnavailable) && h(
+              'p',
+              {
+                id: `dsh-handoff-send-feedback-${sessionId}`,
+                className: 'dsh-handoff-native-feedback',
+                'data-error': handoffSend.status === 'error' ? 'true' : 'false',
+                role: handoffSend.status === 'error' ? 'alert' : 'status',
+              },
+              handoffSend.status === 'sending' ? t('handoffSending')
+                : handoffSend.status === 'error' ? succeeded ? handoffSend.text
+                  : t('handoffSendFailed').replace('{reason}', handoffSend.text)
+                    : handoffSend.text || handoffUnavailable,
+            ),
             h(
               'div',
               { className: 'dsh-handoff-actions' },
@@ -755,23 +922,35 @@ window.__ModuleLoader__.load({
                 {
                   type: 'button',
                   className: 'dsh-handoff-button dsh-handoff-button-secondary',
-                  onClick: () => setOpen(false),
+                  onClick: () => {
+                    if (preview !== null && !handoffBusy) {
+                      setPreview(null)
+                      primaryButtonRef.current?.focus()
+                    } else closePanel()
+                  },
                 },
-                t('later'),
+                t(preview !== null && !handoffBusy ? 'previewBack' : 'later'),
               ),
               h(
                 'button',
                 {
                   type: 'button',
+                  ref: primaryButtonRef,
                   className: 'dsh-handoff-button dsh-handoff-button-primary',
                   style: { background: accent },
-                  onClick: canOpen ? openNewSession : requestHandoff,
-                  disabled: canOpen ? false : inputActions === undefined || succeeded || pending,
-                  title: inputActions === undefined ? t('unavailable') : undefined,
+                  onClick: canOpen ? openNewSession : preview === null ? beginHandoffPreview : confirmHandoff,
+                  disabled: canOpen ? false : !handoffAvailable || succeeded || pending || handoffBusy,
+                  'aria-busy': handoffBusy,
+                  'aria-describedby': handoffSend.status !== 'idle' || handoffUnavailable
+                    ? `dsh-handoff-send-feedback-${sessionId}` : undefined,
+                  title: !canOpen && handoffUnavailable ? handoffUnavailable : undefined,
                 },
-                nativeEnabled
-                  ? succeeded ? t('manualHandoffDone') : pending ? t('manualHandoffPending') : t('manualHandoff')
-                  : canOpen ? t('openNew') : succeeded ? t('done') : pending ? t('handoff') : level === 'low' ? t('early') : t('now'),
+                canOpen ? t('openNew')
+                  : succeeded ? t(nativeEnabled ? 'manualHandoffDone' : 'done')
+                    : handoffBusy ? t('handoffSending')
+                      : pending ? t(nativeEnabled ? 'manualHandoffPending' : 'handoff')
+                        : preview !== null ? t('handoffConfirm')
+                          : nativeEnabled ? t('manualHandoff') : level === 'low' ? t('early') : t('now'),
               ),
             ),
             h('p', { className: 'dsh-handoff-note' }, t(nativeEnabled ? 'manualHandoffNote' : 'note')),
@@ -781,13 +960,16 @@ window.__ModuleLoader__.load({
           {
             type: 'button',
             className: 'dsh-handoff-bar',
+            ref: triggerRef,
             'data-level': pipLevel,
             'aria-expanded': open ? 'true' : 'false',
-            'aria-label': `${panelTitle} · ${t('context')} ${pct(ratio)} · ${t('turns')} ${turn} · ${t('steps')} ${step}`,
+            'aria-haspopup': 'dialog',
+            'aria-controls': open ? panelId : undefined,
+            'aria-label': `${panelTitle} · ${statusLabel} · ${t('context')} ${pct(ratio)} · ${t('turns')} ${turn} · ${t('steps')} ${step}`,
             title: `${statusLabel} · ${t('context')} ${pct(ratio)} · ${t('turns')} ${turn} · ${t('steps')} ${step}`,
             style: { color: accent },
             // Always open the panel so the mode switch remains reachable.
-            onClick: () => setOpen((value) => !value),
+            onClick: () => open ? closePanel() : setOpen(true),
           },
           h('span', {
             className: 'dsh-handoff-pip',
@@ -1109,6 +1291,39 @@ window.__ModuleLoader__.load({
         font-size: 10px;
         line-height: 1.5;
       }
+      .dsh-handoff-status-copy { min-width: 0; }
+      .dsh-handoff-status-copy p,
+      .dsh-handoff-preview p { overflow-wrap: anywhere; }
+      .dsh-handoff-preview {
+        margin-bottom: 10px;
+        padding: 9px 10px;
+        border: 1px solid var(--dsw-alias-border-l1);
+        border-radius: 9px;
+        font-size: 11px;
+        line-height: 1.5;
+      }
+      .dsh-handoff-preview p {
+        margin: 5px 0;
+        color: var(--dsw-alias-label-secondary);
+      }
+      .dsh-handoff-actions { flex-wrap: wrap; }
+      .dsh-handoff-button:focus-visible,
+      .dsh-handoff-icon-button:focus-visible,
+      .dsh-handoff-link:focus-visible {
+        outline: 2px solid var(--dsw-alias-label-primary);
+        outline-offset: 2px;
+      }
+      .dsh-handoff-sr-only {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        padding: 0;
+        margin: -1px;
+        overflow: hidden;
+        clip-path: inset(50%);
+        white-space: nowrap;
+        border: 0;
+      }
     `
 
     return {
@@ -1161,6 +1376,7 @@ window.__ModuleLoader__.load({
                   t,
                   getUiWorkspace: () => serviceOf(ctx, 'uiWorkspace'),
                   getSessions: () => serviceOf(ctx, 'sessions'),
+                  getRemote: () => serviceOf(ctx, 'remote'),
                   executeNativeMode: async (enabled) => {
                     const remote = serviceOf(ctx, 'remote')
                     if (typeof remote?.commands?.execute !== 'function') throw new Error(t('nativeRemoteUnavailable'))

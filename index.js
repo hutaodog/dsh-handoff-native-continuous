@@ -38,8 +38,8 @@ const DEFAULTS = Object.freeze({
   handoffDir: '.dsh/handoffs',
   language: 'zh',
   // Empty = use the localized built-in wording in the Client half. A non-empty
-  // template is what the "hand off now" button puts into the composer; the
-  // Client may override it per browser from its own editor.
+  // template is what the Client previews before sending a separate handoff
+  // request; the browser may override it from its own editor.
   handoffPrompt: '',
   concludeTurn: true,
   autoOpenNewSession: true,
@@ -941,7 +941,7 @@ async function probeHandoffTarget(ctx, sessionId) {
 }
 
 /** Register the tool. */
-function createTool(ctx, config, completed, inFlight) {
+function createTool(ctx, config, completed, inFlight, getState) {
   return {
     name: TOOL_NAME,
     description:
@@ -1051,7 +1051,7 @@ function createTool(ctx, config, completed, inFlight) {
       const running = inFlight.get(session.id)
       if (running !== undefined) return await running
 
-      const operation = performHandoff({ ctx, config, session, args, exec })
+      const operation = performHandoff({ ctx, config, session, args, exec, getState })
       inFlight.set(session.id, operation)
       try {
         const result = await operation
@@ -1070,9 +1070,7 @@ async function performHandoff(options) {
   const cwd = session.header.cwd ?? process.cwd()
   const labels = LABELS[config.language] ?? LABELS.zh
   const now = new Date()
-  const state = (typeof serviceOf(ctx, 'sessionProjections')?.stateOf === 'function'
-    ? serviceOf(ctx, 'sessionProjections').stateOf(session, PROJECTION_KEY)
-    : undefined) ?? {
+  const state = options.getState?.(session) ?? {
     turn: 0,
     step: 0,
     contextWindow: 0,
@@ -1292,7 +1290,7 @@ function registerProjection(ctx, config, getPresets, native) {
   }
   return projections.register({
     key: PROJECTION_KEY,
-    stateVersion: 4,
+    stateVersion: 5,
     stateSchema: { parse: (value) => value },
     wire: {
       viewSchema: { parse: (value) => value },
@@ -1434,17 +1432,19 @@ function registerProjection(ctx, config, getPresets, native) {
 // sessionQuery, sessionPersistence, workspaceRegistry and agentPresets are
 // resolved through serviceOf(), so a DSH build that renames, moves, or drops
 // one of them degrades to a warning instead of blocking activation.
-export const inject = ['tools', 'systemPrompt']
+export const inject = ['tools', 'systemPrompt', 'sessionProjections']
 
-/** Activate the bundle. */
-export function apply(ctx, rawConfig) {
+/** Activate only after the projection can safely supply synchronous readers. */
+export async function apply(ctx, rawConfig) {
   const config = normalizeConfig(rawConfig)
+  let projection
   const native = createNativeController(ctx, config, {
-    getState: session => serviceOf(ctx, 'sessionProjections')?.stateOf(session, PROJECTION_KEY),
+    getState: session => projection?.stateOf(session),
   })
   const completed = new Map()
   const inFlight = new Map()
   let presets = []
+  projection = await registerProjection(ctx, config, () => presets, native)
 
   ctx.effect(() => {
     let stopped = false
@@ -1477,7 +1477,6 @@ export function apply(ctx, rawConfig) {
       }
     }
 
-    install('the pressure projection', () => registerProjection(ctx, config, () => presets, native))
     install('the native compaction scheduler and switch', () => native.install())
     install('the Session policy section', () => ctx.systemPrompt.section({
       name: 'session-handoff-policy',
@@ -1490,11 +1489,9 @@ export function apply(ctx, rawConfig) {
       text: (context) => {
         const agent = context?.agent ?? context?.scope
         if (agent?.session === undefined) return ''
-        const projections = serviceOf(ctx, 'sessionProjections')
-        if (typeof projections?.stateOf !== 'function') return ''
         let state
         try {
-          state = projections.stateOf(agent.session, PROJECTION_KEY)
+          state = projection?.stateOf(agent.session)
         } catch {
           return ''
         }
@@ -1502,7 +1499,7 @@ export function apply(ctx, rawConfig) {
         return pressureText(state, assess(state, config), config)
       },
     }))
-    install('the session_handoff tool', () => ctx.tools.register(createTool(ctx, config, completed, inFlight)))
+    install('the session_handoff tool', () => ctx.tools.register(createTool(ctx, config, completed, inFlight, session => projection?.stateOf(session))))
     return () => {
       stopped = true
       if (presetTimer !== undefined) clearTimeout(presetTimer)

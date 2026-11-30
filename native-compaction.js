@@ -57,7 +57,7 @@ export function foldNativeEvent(state, event) {
       nativeLastAttemptAt: Number(event.time) || null, nativeStatus: 'running', nativeMessage: null }
   }
   if (event.type === 'compaction/summary' && id !== null) {
-    return { ...state, nativeSummaryId: id }
+    return state.nativePending === id ? { ...state, nativeSummaryId: id } : state
   }
   if (event.type !== 'compaction/end' || id === null) return state
   // Do not reset for a failed transaction or an end with no committed summary.
@@ -268,15 +268,23 @@ export function createNativeController(ctx, config, { getState, now = Date.now, 
     add(() => ctx.on('agent/created', ({ agent }) => noteAgent(agent)))
     add(() => ctx.on('agent/pre-step', onPreStep))
     add(() => ctx.on('agent/status', onStatus))
-    const webServer = serviceOf(ctx, 'webServer')
-    if (typeof webServer?.register === 'function') {
-      add(() => webServer.register({
+    // Optional Host services can appear after this plugin activates. Cordis owns
+    // their readiness, replacement and teardown; a one-shot lookup misses them.
+    const withService = (name, register) => {
+      if (typeof ctx.inject === 'function') {
+        const scope = ctx.inject([name], child => register(serviceOf(child, name)))
+        return () => scope.dispose()
+      }
+      const service = serviceOf(ctx, name)
+      return service === undefined ? undefined : register(service)
+    }
+    add(() => withService('webServer', webServer => webServer.register({
         kind: 'exact', path: '/handoff-native/status',
         handler: (request, response) => {
           if (request.method !== 'GET') { response.writeHead(405, { Allow: 'GET' }); response.end(); return }
           const native = engine()
           response.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' })
-          response.end(JSON.stringify({ plugin: 'dsh-handoff-native-continuous', version: '1.2.0', ...status(),
+          response.end(JSON.stringify({ plugin: 'dsh-handoff-native-continuous', version: '1.2.1', ...status(),
             nativeBackend: native?.constructor?.name ?? null,
             nativePolicy: native?.config === undefined ? null : {
               thresholdRatio: native.config.thresholdRatio, headroomTokens: native.config.headroomTokens,
@@ -286,11 +294,8 @@ export function createNativeController(ctx, config, { getState, now = Date.now, 
             },
           }))
         },
-      }))
-    }
-    const commands = serviceOf(ctx, 'commands')
-    if (typeof commands?.register === 'function') {
-      add(() => commands.register({
+      })))
+    add(() => withService('commands', commands => commands.register({
         name: NATIVE_MODE_COMMAND,
         description: '开启或关闭插件额外触发的 DSH 原生压缩',
         input: { hint: 'on | off | status' },
@@ -301,8 +306,7 @@ export function createNativeController(ctx, config, { getState, now = Date.now, 
           try { const result = await setEnabled(action === 'on'); return { kind: 'success', text: result.message } }
           catch (error) { return { kind: 'error', text: String(error?.message ?? error) } }
         },
-      }))
-    }
+      })))
     const tools = serviceOf(ctx, 'tools')
     if (typeof tools?.register === 'function') {
       add(() => tools.register({

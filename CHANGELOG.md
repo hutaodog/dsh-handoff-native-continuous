@@ -1,0 +1,19 @@
+# Changelog
+
+## 1.2.1 — 2026-11-30
+
+- 保持默认开启，以及 85 轮 / 94 步 / 90% 上下文的额外触发阈值；DSH 官方压缩策略保持不变。
+- 修复官方压缩 helper 的 Host peer 解析声明、私有投影注册句柄的等待和释放，以及可选 Host 服务稍后就绪时的注册生命周期。
+- 手动交接改为先预览冻结的实际提示词和来源，再明确确认“发送交接请求（新会话）”。通过官方会话接口单独排队发送，保留输入框草稿、引用和附件；仅 Host 确认受理后更新发送状态。
+- 增加请求有界等待、超时结果未知提示和迟到回执保护。原生调度开启时，手动交接成功后也能打开目标新会话。
+- 改善状态播报、非模态面板焦点返回、键盘焦点可见性及长错误换行；常态收起布局和“手动交接”按钮名称保持不变。
+- 补充源码合同测试、包资源检查、安装版官方运行时的独立集成测试，以及 Windows / Ubuntu、Node.js 22 / 24 的 CI 配置。
+- 重写安装、升级、卸载和隐私说明；区分源码测试、确定性摘要集成和真实模型摘要记录，不再引用过时的诊断 HTTP 状态或“尚未真实摘要”结论。
+
+验证边界：在 DSH 0.2.2-rc.5 的真实会话中记录到成功模型摘要、历史替换及同会话继续；浏览器视觉、浅深主题、读屏和手动交接完整端到端流程尚未验收。CI 执行结果以发布仓库的实际运行记录为准。
+
+English: keeps ON / 85 / 94 / 90% defaults, fixes Host lifecycle integration, adds preview-and-confirm manual handoff without modifying composer content, handles unconfirmed requests, and documents installation and validation limits. One real model compaction continued the same DSH 0.2.2-rc.5 session; browser end-to-end and visual checks remain outstanding.
+
+## Earlier work
+
+1.2.0 introduced the extra safe-boundary `compactRegion` scheduler with an idle `compactNow` fallback. The extension derives from MIT-licensed `dsh-handoff-session` 0.9.3 by [BlueOcean3214](https://github.com/BlueOcean3214/dsh-handoff-session). This entry describes code history, not a claim that earlier versions were published to a package registry.

@@ -1,7 +1,19 @@
 {
   "name": "dsh-handoff-native-continuous",
-  "version": "1.2.0",
-  "private": true,
+  "version": "1.2.1",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/hutaodog/dsh-handoff-native-continuous.git"
+  },
+  "homepage": "https://github.com/hutaodog/dsh-handoff-native-continuous#readme",
+  "bugs": { "url": "https://github.com/hutaodog/dsh-handoff-native-continuous/issues" },
+  "author": "hutaodog",
+  "keywords": ["dsh", "deepseek-harness", "compaction", "session", "plugin"],
+  "scripts": {
+    "test": "node --test test/*.test.js",
+    "check": "node --check index.js && node --check native-compaction.js && node --check client.js",
+    "test:runtime": "node test/installed-runtime.cjs"
+  },
   "description": "Persistent threshold switch for official DSH compaction at safe in-turn step boundaries, with automatic continuation in the same conversation and unchanged native policies.",
   "type": "module",
   "license": "MIT",
@@ -19,6 +31,7 @@
     "locale/*.json",
     "icon.svg",
     "README.md",
+    "CHANGELOG.md",
     "LICENSE"
   ],
   "engines": {
