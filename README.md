@@ -20,7 +20,7 @@
 
 这是 bundle 管理器支持的 tarball package spec。也可以先在 [Release 页面](https://github.com/hutaodog/dsh-handoff-native-continuous/releases/tag/v1.2.1) 下载 `.tgz`，再把该文件在 **DSH Host 所在机器上的绝对路径** 填入相同的安装目标栏；例如 Windows 下载目录中的 `C:\Downloads\dsh-handoff-native-continuous-1.2.1.tgz`。无需解压或修改设置。远程连接 Host 时，文件也必须先放到 Host 机器上。
 
-已验证公开附件可匿名下载且 SHA-256 匹配，并通过官方安装流程在全新临时配置中从本地 `.tgz` 安装成功，默认值保持开启 / 85 / 94 / 90%。早先 HTTPS 安装审计受测试脚本额外超时参数影响，不能作为正常 URL 安装失败的证据；不以该次结果声称 URL 直装通过或失败。需要避开下载阶段时，可使用上面的本地文件安装方式。
+已验证公开附件可匿名下载且 SHA-256 匹配，并通过官方安装流程在全新临时配置中从本地 `.tgz` 安装成功，默认值保持开启 / 85 / 94 / 90%。使用 Desktop 默认安装流程的 HTTPS 复测在本机遇到 `ECONNRESET`（连接重置），到达 90 秒测试边界后退出，因此 URL 直装未通过本机验收。推荐使用上面已验证的下载后本地文件安装方式；这条网络记录不代表其他环境必然失败。
 
 不要把插件手动 `npm install` 到 DSH 的安装目录，不要覆盖 DSH 安装文件。安装失败、未启用、被更高层设置覆盖或等待重启，都不等于已经运行；以管理器结果和 Host 状态为准。此包没有安装脚本。
 
@@ -78,7 +78,7 @@ CI 配置在 Windows / Ubuntu、Node.js 22 / 24 上运行以上检查；发布�
 
 This bundle adds threshold scheduling around official DSH compaction. **Defaults remain ON, 85 turns / 94 steps / 90% recorded context; any threshold qualifies.** DSH **0.2.2-rc.5** is the tested runtime. Broader manifest ranges are not a claim that every version has been tested.
 
-In DSH **Plugins**, install an external bundle using the HTTPS `.tgz` URL shown above, or download the release asset first and give the manager its absolute path on the Host machine. The public download and clean local-tarball installation passed. An earlier HTTPS audit was affected by an extra timeout parameter in the audit script, so that attempt is not evidence that normal URL installation passes or fails. The local-file option avoids the package manager's download stage. Let the bundle manager install and enable it; follow any restart request and refresh the page after an update. Confirm the effective switch and thresholds in the **Native compaction** panel or with `/handoff-native status`. Do not install into or patch DSH's application directory. The Host supplies the official compaction peer.
+In DSH **Plugins**, install an external bundle using the HTTPS `.tgz` URL shown above, or download the release asset first and give the manager its absolute path on the Host machine. The public download and clean local-tarball installation passed. A retest using the default Desktop installation command encountered ECONNRESET and exited at the 90-second test boundary in this environment, so direct URL installation did not complete here. The verified local-file option avoids the package manager's download stage; this network result does not imply failure in every environment. Let the bundle manager install and enable it; follow any restart request and refresh the page after an update. Confirm the effective switch and thresholds in the **Native compaction** panel or with `/handoff-native status`. Do not install into or patch DSH's application directory. The Host supplies the official compaction peer.
 
 Automatic mode waits for a safe boundary and continues the same session. It creates no handoff files or new session, leaves native DSH policies unchanged, and may wait, skip or fail; the context meter is approximate. Turning it off restores the legacy handoff mode as well as stopping extra compaction triggers.
 
