@@ -19,7 +19,7 @@ function harness({ config = policy, current = state(), compact, region, edit, se
   let edits = 0
   const handlers = new Map(), commands = new Map(), tools = new Map()
   const corePolicy = Object.freeze({ thresholdRatio: .8, retainRatio: .16, auto: true })
-  const agent = { session: { id: 'test-session', header: { id: 'test-session' }, surface: { nodes: [1, 2, 3] }, eventAt: seq => ({ type: seq === 1 ? 'system/message' : 'user/message' }) } }
+  const agent = { session: { id: 'test-session', header: { id: 'test-session' }, surface: { nodes: [1, 2, 3] }, eventAt: seq => ({ type: seq === 1 ? 'system/message' : 'user/message' }) }, runMaintenance: async task => task(new AbortController().signal) }
   const entry = { options: { config: { ...config, language: 'zh' } } }
   const provided = {
     compaction: { config: corePolicy, compactRegion: async (start, end, owner, signal) => {
@@ -164,7 +164,7 @@ test('scheduler calls only the official compactNow entry and never changes nativ
   assert.equal(h.calls(), 1, 'status noise without new model work must not recompact')
 })
 
-test('off, below threshold, child agents, and unavailable native engine make no compaction calls', async () => {
+test('off, below threshold, and unavailable native engine make no compaction calls', async () => {
   for (const options of [
     { config: { ...policy, nativeCompactionEnabled: false } },
     { current: state({ step: 93 }) },
@@ -174,9 +174,54 @@ test('off, below threshold, child agents, and unavailable native engine make no 
     await h.controller.compactAtIdle(h.agent)
     assert.equal(h.calls(), 0)
   }
-  const h = harness(); h.agent.session.header.origin = 'subagent'
+})
+
+test('child Agents use the same official idle compaction entry as top-level Agents', async () => {
+  const h = harness()
+  h.agent.session.header.origin = 'subagent'
+  h.agent.session.header.parentSession = 'parent-session'
+  await h.controller.compactAtIdle(h.agent)
+  assert.equal(h.calls(), 1)
+})
+
+test('idle admission skips subjects without the official runMaintenance capability', async () => {
+  const h = harness()
+  delete h.agent.runMaintenance
   await h.controller.compactAtIdle(h.agent)
   assert.equal(h.calls(), 0)
+})
+
+test('agent disposal releases child references without letting an old lifecycle evict a replacement', () => {
+  let meterCalls = 0
+  const h = harness({ services: { tokenMeter: { measure: session => { meterCalls += 1; return { totalTokens: session.id === 'test-session' ? 950000 : 0 } } } } })
+  const dispose = h.controller.install()
+  const old = h.agent
+  const replacement = { ...old, session: { ...old.session } }
+  h.controller.noteAgent(old)
+  h.controller.noteAgent(replacement)
+  h.handlers.get('agent/disposed')({ agent: old })
+  h.controller.view(state())
+  assert.equal(meterCalls, 1, 'old disposal must leave the replacement registered')
+  h.handlers.get('agent/disposed')({ agent: replacement })
+  h.controller.view(state())
+  assert.equal(meterCalls, 1, 'disposed Agent must no longer be retained for token-meter reads')
+  dispose()
+})
+
+test('agent disposal aborts its in-flight threshold compaction and clears session state', async () => {
+  let signal
+  const h = harness({ compact: (_agent, activeSignal) => new Promise((_resolve, reject) => {
+    signal = activeSignal
+    activeSignal.addEventListener('abort', () => reject(activeSignal.reason), { once: true })
+  }) })
+  const dispose = h.controller.install()
+  h.controller.noteAgent(h.agent)
+  const pending = h.controller.compactAtIdle(h.agent)
+  assert.equal(signal.aborted, false)
+  h.handlers.get('agent/disposed')({ agent: h.agent })
+  assert.equal(signal.aborted, true)
+  await pending
+  dispose()
 })
 
 test('parallel idle notifications cannot start concurrent native compactions', async () => {
@@ -300,7 +345,7 @@ test('pre-step awaits official region compaction before continuing the same turn
   dispose()
 })
 
-test('pre-step leaves off, below-threshold, child and unavailable agents untouched', async () => {
+test('pre-step leaves off, below-threshold, and unavailable agents untouched', async () => {
   for (const options of [
     { config: { ...policy, nativeCompactionEnabled: false } },
     { current: state({ step: 93 }) },
@@ -310,9 +355,20 @@ test('pre-step leaves off, below-threshold, child and unavailable agents untouch
     const result = await h.controller.onPreStep({ agent: h.agent, signal: new AbortController().signal }, () => { nextCalls++; return 'unchanged' })
     assert.equal(result, 'unchanged'); assert.equal(nextCalls, 1); assert.equal(h.regionCalls(), 0)
   }
-  const h = harness(); h.agent.session.header.origin = 'subagent'
-  await h.controller.onPreStep({ agent: h.agent, signal: new AbortController().signal }, () => null)
-  assert.equal(h.regionCalls(), 0)
+})
+
+test('child Agents await official region compaction and continue the same turn', async () => {
+  const h = harness()
+  h.agent.session.header.origin = 'subagent'
+  h.agent.session.header.parentSession = 'parent-session'
+  let nextCalls = 0
+  const result = await h.controller.onPreStep(
+    { agent: h.agent, signal: new AbortController().signal },
+    () => { nextCalls++; return 'child-continued' },
+  )
+  assert.equal(result, 'child-continued')
+  assert.equal(h.regionCalls(), 1)
+  assert.equal(nextCalls, 1)
 })
 
 test('already cancelled pre-step never compacts or dispatches the next request', async () => {

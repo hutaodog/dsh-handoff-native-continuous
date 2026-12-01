@@ -97,9 +97,11 @@ export function nativeDue(state, config) {
   return Object.values(nativeThresholds(state, config)).some(Boolean)
 }
 
-function topLevel(agent) {
-  const header = agent?.session?.header
-  return agent?.session !== undefined && header?.origin !== 'subagent' && header?.parentSession === undefined
+/** Every live DSH Agent owns one Session; the official engine handles both
+ * top-level and `origin: subagent` sessions. Keep the scheduler scope-neutral so
+ * child Agents receive the same safe-boundary treatment as their parents. */
+function liveAgent(agent) {
+  return agent?.session !== undefined
 }
 
 /** One operation shared by the agent tool and the panel's slash command. */
@@ -188,7 +190,11 @@ export function createNativeController(ctx, config, { getState, now = Date.now, 
 
   async function compactAtBoundary(agent, turnSignal, duringTurn) {
     turnSignal?.throwIfAborted()
-    if (disposed || config.nativeCompactionEnabled !== true || !topLevel(agent) || !capability()) return null
+    if (disposed || config.nativeCompactionEnabled !== true || !liveAgent(agent) || !capability()) return null
+    // The official idle entry requires the live Agent's runMaintenance
+    // capability. Do not hand malformed/non-runtime subjects to compactNow;
+    // in-turn compactRegion has no such requirement because the Agent is active.
+    if (!duringTurn && typeof agent.runMaintenance !== 'function') return null
     if (duringTurn && typeof engine()?.compactRegion !== 'function') return null
     const id = agent.session.id
     if (inFlight.has(id)) return null
@@ -200,7 +206,7 @@ export function createNativeController(ctx, config, { getState, now = Date.now, 
       previous.failed && (state.step < previous.step + 5 || now() - previous.time < 30000))) return null
     const controller = new AbortController()
     const signal = AbortSignal.any([lifetime.signal, controller.signal, ...(turnSignal ? [turnSignal] : [])])
-    const marker = { controller }
+    const marker = { controller, agent }
     inFlight.set(id, marker)
     let failed = false
     try {
@@ -250,8 +256,20 @@ export function createNativeController(ctx, config, { getState, now = Date.now, 
   }
 
   function noteAgent(agent) {
-    if (!topLevel(agent)) return
+    if (!liveAgent(agent)) return
     liveAgents.set(agent.session.id, agent)
+  }
+
+  function forgetAgent(agent) {
+    if (!liveAgent(agent)) return
+    const id = agent.session.id
+    // An older same-id lifecycle must not evict a replacement Agent.
+    if (liveAgents.get(id) !== agent) return
+    liveAgents.delete(id)
+    attempts.delete(id)
+    runtime.delete(id)
+    const marker = inFlight.get(id)
+    if (marker?.agent === agent) marker.controller.abort(new Error('Agent disposed during threshold compaction'))
   }
 
   function onStatus({ agent, status: activity }) {
@@ -266,6 +284,7 @@ export function createNativeController(ctx, config, { getState, now = Date.now, 
     const disposers = []
     const add = fn => { const dispose = fn(); if (typeof dispose === 'function') disposers.push(dispose) }
     add(() => ctx.on('agent/created', ({ agent }) => noteAgent(agent)))
+    add(() => ctx.on('agent/disposed', ({ agent }) => forgetAgent(agent)))
     add(() => ctx.on('agent/pre-step', onPreStep))
     add(() => ctx.on('agent/status', onStatus))
     // Optional Host services can appear after this plugin activates. Cordis owns
@@ -284,7 +303,7 @@ export function createNativeController(ctx, config, { getState, now = Date.now, 
           if (request.method !== 'GET') { response.writeHead(405, { Allow: 'GET' }); response.end(); return }
           const native = engine()
           response.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' })
-          response.end(JSON.stringify({ plugin: 'dsh-handoff-native-continuous', version: '1.2.2', ...status(),
+          response.end(JSON.stringify({ plugin: 'dsh-handoff-native-continuous', version: '1.3.0', ...status(),
             nativeBackend: native?.constructor?.name ?? null,
             nativePolicy: native?.config === undefined ? null : {
               thresholdRatio: native.config.thresholdRatio, headroomTokens: native.config.headroomTokens,

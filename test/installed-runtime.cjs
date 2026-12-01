@@ -14,6 +14,7 @@ if (!installDir) throw new Error('installed-runtime.cjs requires DSH_INSTALL_DIR
 const installedRequire = createRequire(join(installDir, 'package.json'))
 const { Context } = installedRequire('@deepseek-ai/cordis')
 const { SessionStore } = installedRequire('@deepseek-ai/dsh-session')
+const { agentEvents } = installedRequire('@deepseek-ai/dsh-agent')
 const { default: SessionProjectionRegistry } = installedRequire('@deepseek-ai/dsh-session-projection')
 const { default: TokenMeter } = installedRequire('@deepseek-ai/dsh-token-meter')
 const { LlmRuntime, createUserMessage } = installedRequire('@deepseek-ai/dsh-llm')
@@ -132,8 +133,31 @@ test('installed BasicCompactionEngine commits the default step-94 transaction, r
     assertCommit(idleSession, idleBefore, 2)
     assert.equal(markerEvents(idleSession)[0].data.turn, null)
     assert.equal(states.get(idleSession.id).nativeCompactions, 1)
+    const childIdleSession = ctx.sessions.create(randomUUID(), { meta: { cwd: process.cwd(), origin: 'subagent', parentSession: session.id } })
+    appendHistory(childIdleSession)
+    const childIdleState = { sessionId: childIdleSession.id, turn: 2, step: 94, contextWindow: 1000000, lastInputTokens: 0, ...nativeInitialState() }
+    states.set(childIdleSession.id, childIdleState)
+    const childIdleBefore = { messages: childIdleSession.deriveMessages().length, nodes: childIdleSession.surface.nodes.length }
+    let childMaintenanceCalls = 0
+    const childIdleAgent = { session: childIdleSession, options: {}, async runMaintenance(work) { childMaintenanceCalls += 1; return work(new AbortController().signal) } }
+    assert.equal(childIdleSession.header.origin, 'subagent')
+    assert.ok(await controller.compactAtIdle(childIdleAgent), 'child idle fallback must use the official entry')
+    assert.equal(childMaintenanceCalls, 1)
+    assertCommit(childIdleSession, childIdleBefore, 3)
+
+    const childStepSession = ctx.sessions.create(randomUUID(), { meta: { cwd: process.cwd(), origin: 'subagent', parentSession: session.id } })
+    appendHistory(childStepSession)
+    childStepSession.append('turn/start', { turn: 1 })
+    states.set(childStepSession.id, { sessionId: childStepSession.id, turn: 2, step: 94, contextWindow: 1000000, lastInputTokens: 0, ...nativeInitialState() })
+    const childStepBefore = { messages: childStepSession.deriveMessages().length, nodes: childStepSession.surface.nodes.length }
+    let childNextCalls = 0
+    const childStepAgent = { session: childStepSession, options: {} }
+    const childDispatch = agentEvents(ctx, childStepAgent)
+    assert.equal(await childDispatch.waterfall('agent/pre-step', { signal }, async () => { childNextCalls += 1; return 'child-continued' }), 'child-continued')
+    assert.equal(childNextCalls, 1, 'root scheduler listener must receive the child Agent pre-step event once')
+    assertCommit(childStepSession, childStepBefore, 4)
     assert.equal(JSON.stringify(engine.config), policyBefore, 'extra scheduling must preserve every official compaction policy')
-    console.log(JSON.stringify({ installedRuntime: 'PASS', engine: 'BasicCompactionEngine', summaryCalls, nextCalls, preStep: { before, after: { messages: session.deriveMessages().length, nodes: session.surface.nodes.length, tokens: ctx.tokenMeter.measure(session).totalTokens } }, idleMaintenanceCalls: maintenanceCalls, defaults: 'ON / 85 / 94 / 0.9' }))
+    console.log(JSON.stringify({ installedRuntime: 'PASS', engine: 'BasicCompactionEngine', summaryCalls, nextCalls, preStep: { before, after: { messages: session.deriveMessages().length, nodes: session.surface.nodes.length, tokens: ctx.tokenMeter.measure(session).totalTokens } }, idleMaintenanceCalls: maintenanceCalls, child: { idleMaintenanceCalls: childMaintenanceCalls, preStepNextCalls: childNextCalls }, defaults: 'ON / 85 / 94 / 0.9' }))
   } finally {
     dispose?.()
     await ctx.fiber.dispose()

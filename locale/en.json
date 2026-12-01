@@ -1,6 +1,6 @@
 {
   "meta": {
     "title": "Session handoff and native compaction",
-    "description": "A persistent switch requests official DSH compaction after plugin-defined turn, step, or context thresholds: after the current output/tool finishes, compact at the safe boundary before the next step and continue via compactRegion; if there is no next step, fall back to compactNow when idle. Summarization still takes time, with no zero-delay guarantee; errors remain visible. Keeps handoff available and leaves DSH native compaction algorithms and parameters unchanged."
+    "description": "A persistent switch requests official DSH compaction for top-level and subagent sessions after plugin-defined turn, step, or context thresholds: after the current output/tool finishes, compact at the safe boundary before the next step and continue via compactRegion; if there is no next step, fall back to compactNow when idle. Summarization still takes time, with no zero-delay guarantee; errors remain visible. Keeps handoff available and leaves DSH native compaction algorithms and parameters unchanged."
   }
 }

@@ -4,13 +4,15 @@
 
 **默认已开启：85 轮 / 94 步 / 90% 上下文，任一达到即进入待触发状态。安装后无需再切换开关。** 升级时请保留自己已保存的设置。
 
+v1.3.0 让子代理会话也使用同一套安全边界原生压缩调度；顶层会话、默认阈值、官方压缩策略和同会话继续行为保持不变。空闲入口仅交给带有官方 `runMaintenance` 能力的真实 Agent。
+
 v1.2.2 修复输入框底部状态条因缺少 Cordis 远端命名空间依赖而渲染失败的问题，并保留现有界面与压缩设置。
 
-验证记录说明：下文的全新临时配置安装与 Desktop HTTPS 网络记录来自 v1.2.1。v1.2.2 已完成本机升级验证、43 项源码测试、2 项官方压缩运行时集成测试和 1 项真实 Cordis 客户端依赖回归；未完成浏览器视觉验收。
+验证记录说明：下文的全新临时配置安装与 Desktop HTTPS 网络记录来自 v1.2.1，不代表 v1.3.0 tarball 已全新安装。本机诊断曾报告运行版本 1.3.0；48 项源码测试、2 项官方压缩运行时集成测试（含真实子代理元数据的空闲与步骤内路径）和 1 项真实 Cordis 客户端依赖回归通过；未完成浏览器视觉验收。
 
-Validation scope: clean-profile installation and the Desktop HTTPS network result below were recorded for v1.2.1. Version 1.2.2 passed a local upgrade, 43 portable tests, two installed compaction integration tests and one real-Cordis namespace/lifecycle regression; browser visual checks remain unverified.
+Validation scope: the clean-profile installation and Desktop HTTPS result below were recorded for v1.2.1; they do not establish a clean install of the v1.3.0 tarball. The local diagnostic previously reported runtime version 1.3.0. Version 1.3.0 passes 48 portable tests, two installed-runtime integration tests (including child idle and in-turn compaction with the official engine), and one real-Cordis namespace/lifecycle regression. Browser visual checks remain unverified.
 
-## 安装 v1.2.2
+## 安装 v1.3.0
 
 已实测的 DSH 版本是 **0.2.2-rc.5**。包声明的兼容范围不代表范围内所有版本都已验收；需要 Host 提供官方 `@deepseek-ai/dsh-compaction` peer、会话投影、ConfigEditor 及对应命令/会话接口。插件不携带另一份 DSH 压缩引擎，也不依赖作者机器的安装路径。
 
@@ -18,15 +20,15 @@ Validation scope: clean-profile installation and the Desktop HTTPS network resul
 2. 将以下 HTTPS Release 压缩包 URL 作为安装目标提交给管理器：
 
    ```text
-   https://github.com/hutaodog/dsh-handoff-native-continuous/releases/download/v1.2.2/dsh-handoff-native-continuous-1.2.2.tgz
+   https://github.com/hutaodog/dsh-handoff-native-continuous/releases/download/v1.3.0/dsh-handoff-native-continuous-1.3.0.tgz
    ```
 
 3. 等待管理器完成安装与启用；若提示需要重启，先重启 DSH。更新已有 JavaScript 包后也应按管理器提示重启，再刷新页面加载新的客户端。
 4. 打开输入框底部的 **原生压缩** 入口，确认开关“已开启”、阈值为 **85 / 94 / 90%**。也可用 `/handoff-native status` 读取 Host 实际设置。低于阈值时“等待达到压缩阈值”是正常状态。
 
-这是 bundle 管理器支持的 tarball package spec。也可以先在 [Release 页面](https://github.com/hutaodog/dsh-handoff-native-continuous/releases/tag/v1.2.2) 下载 `.tgz`，再把该文件在 **DSH Host 所在机器上的绝对路径** 填入相同的安装目标栏；例如 Windows 下载目录中的 `C:\Downloads\dsh-handoff-native-continuous-1.2.2.tgz`。无需解压或修改设置。远程连接 Host 时，文件也必须先放到 Host 机器上。
+这是 bundle 管理器支持的 tarball package spec。也可以先在 [Release 页面](https://github.com/hutaodog/dsh-handoff-native-continuous/releases/tag/v1.3.0) 下载 `.tgz`，再把该文件在 **DSH Host 所在机器上的绝对路径** 填入相同的安装目标栏；例如 Windows 下载目录中的 `C:\Downloads\dsh-handoff-native-continuous-1.3.0.tgz`。无需解压或修改设置。远程连接 Host 时，文件也必须先放到 Host 机器上。
 
-已验证公开附件可匿名下载且 SHA-256 匹配，并通过官方安装流程在全新临时配置中从本地 `.tgz` 安装成功，默认值保持开启 / 85 / 94 / 90%。使用 Desktop 默认安装流程的 HTTPS 复测在本机遇到 `ECONNRESET`（连接重置），到达 90 秒测试边界后退出，因此 URL 直装未通过本机验收。推荐使用上面已验证的下载后本地文件安装方式；这条网络记录不代表其他环境必然失败。
+此前已验证 v1.2.1 公开附件可匿名下载且 SHA-256 匹配，并通过官方安装流程在全新临时配置中从本地 `.tgz` 安装成功，默认值保持开启 / 85 / 94 / 90%；这不是 v1.3.0 最终包的安装记录。使用 Desktop 默认安装流程的 HTTPS 复测在本机遇到 `ECONNRESET`（连接重置），到达 90 秒测试边界后退出，因此 URL 直装未通过本机验收。v1.3.0 应使用其发布后核验过的最终附件；上述旧版网络记录不代表其他环境必然失败。
 
 不要把插件手动 `npm install` 到 DSH 的安装目录，不要覆盖 DSH 安装文件。安装失败、未启用、被更高层设置覆盖或等待重启，都不等于已经运行；以管理器结果和 Host 状态为准。此包没有安装脚本。
 
@@ -37,7 +39,7 @@ Validation scope: clean-profile installation and the Desktop HTTPS network resul
 - 不修改 DSH 的摘要算法、提示词、模型、保留策略或 `compaction-basic`、`command-compact`、`tool-result-pruner` 配置。DSH 自带自动压缩及手动 `/compact` 保持原样。
 - 轮数取自 `turn/start`；步数累计 `step/start`，不是单个工具调用次数。成功闭合、实际提交了摘要的官方压缩事务才重置插件轮数/步数，并增加成功次数，包括 DSH 自己触发或用户手动触发的成功压缩。取消、失败或跳过不算成功。
 - 90% 按当前已记录的会话表层测量；尚未写入 Session 的新输入或临时注入未必计入。它是调度近似值，不是下一请求占用的上界。
-- 只对顶层会话增加阈值触发，排除子智能体会话。步骤内压缩使用官方工具配对检查，保留最近的完整工具单元；没有安全范围时会跳过。
+- 顶层会话和子智能体会话都增加阈值触发；每个 Agent 以自己的 Session、准入和并发锁为边界，不把父会话对象交给压缩引擎。步骤内压缩使用官方工具配对检查，保留最近的完整工具单元；没有安全范围时会跳过。
 - 不打断执行中的工具。服务忙、已有压缩、排队的新任务、提供商错误或没有可压缩范围，都可能使压缩延后、跳过或失败。因此 **94 步不是强制停止上限**。失败/无范围后的额外尝试需要至少再过 5 步且 30 秒，避免原地重试；仍须满足官方准入条件。
 
 开关通过 DSH ConfigEditor 保存，重启后保留；连接同一 Host 的设备读取同一设置。关闭后停止本插件的额外压缩触发，并恢复旧交接模式：面板显示会话总计，模型可能按交接阈值在安全检查点请求新会话。关闭不会关闭 DSH 原生自动压缩。
@@ -86,9 +88,9 @@ CI 配置在 Windows / Ubuntu、Node.js 22 / 24 上运行以上检查；发布�
 
 This bundle adds threshold scheduling around official DSH compaction. **Defaults remain ON, 85 turns / 94 steps / 90% recorded context; any threshold qualifies.** DSH **0.2.2-rc.5** is the tested runtime. Broader manifest ranges are not a claim that every version has been tested.
 
-In DSH **Plugins**, install an external bundle using the HTTPS `.tgz` URL shown above, or download the release asset first and give the manager its absolute path on the Host machine. The public download and clean local-tarball installation passed. A retest using the default Desktop installation command encountered ECONNRESET and exited at the 90-second test boundary in this environment, so direct URL installation did not complete here. The verified local-file option avoids the package manager's download stage; this network result does not imply failure in every environment. Let the bundle manager install and enable it; follow any restart request and refresh the page after an update. Confirm the effective switch and thresholds in the **Native compaction** panel or with `/handoff-native status`. Do not install into or patch DSH's application directory. The Host supplies the official compaction peer.
+In DSH **Plugins**, install an external bundle using the HTTPS `.tgz` URL shown above, or download the release asset first and give the manager its absolute path on the Host machine. The clean local-tarball installation was demonstrated for v1.2.1 only; it is not evidence that the final v1.3.0 asset was installed. A retest using the default Desktop installation command encountered ECONNRESET and exited at the 90-second test boundary in this environment, so direct URL installation did not complete here. Verify the v1.3.0 release asset before installation; the older network result does not imply failure in every environment. Let the bundle manager install and enable it; follow any restart request and refresh the page after an update. Confirm the effective switch and thresholds in the **Native compaction** panel or with `/handoff-native status`. Do not install into or patch DSH's application directory. The Host supplies the official compaction peer.
 
-Automatic mode waits for a safe boundary and continues the same session. It creates no handoff files or new session, leaves native DSH policies unchanged, and may wait, skip or fail; the context meter is approximate. Turning it off restores the legacy handoff mode as well as stopping extra compaction triggers.
+Automatic mode applies to top-level and subagent sessions, waits for a safe boundary and continues the same session. It creates no handoff files or new session, leaves native DSH policies unchanged, and may wait, skip or fail; the context meter is approximate. Turning it off restores the legacy handoff mode as well as stopping extra compaction triggers.
 
 **Manual handoff first opens a frozen instruction preview. Only explicit confirmation sends a separate queued message**, preserving composer drafts, references and attachments. Host acceptance is not handoff completion. A timeout has an unknown outcome. A completed handoff can write local documents/transcripts containing sensitive conversation and tool data, then create a new session. Uninstalling does not delete those files or automatically re-enable legacy scheduler rows; review them as needed.
 
