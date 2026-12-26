@@ -1,0 +1,30 @@
+{
+  "name": "handoff-native",
+  "version": "1.0.0",
+  "description": "按会话跟踪轮数、步数与原生压缩次数，达到阈值时提醒，支持预览并确认交接。配套终端启动器可在会话空闲时请求自动压缩。",
+  "author": {
+    "name": "hutaodog"
+  },
+  "repository": "https://github.com/hutaodog/dsh-handoff-native-continuous",
+  "license": "MIT",
+  "keywords": [
+    "codex",
+    "handoff",
+    "compaction"
+  ],
+  "extensions": {
+    "com.openai": {
+      "hooks": "./hooks/hooks.json",
+      "interface": {
+        "displayName": "Handoff Native for Codex",
+        "shortDescription": "查看上下文用量、设置压缩提醒，预览并确认会话交接。",
+        "developerName": "hutaodog",
+        "category": "Productivity",
+        "defaultPrompt": [
+          "查看当前会话的原生压缩状态",
+          "帮我预览会话交接内容，先不要发送"
+        ]
+      }
+    }
+  }
+}

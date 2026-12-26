@@ -10,7 +10,9 @@
   "author": "hutaodog",
   "keywords": ["dsh", "deepseek-harness", "compaction", "session", "plugin"],
   "scripts": {
-    "test": "node --test test/*.test.js",
+    "test": "node --test test/*.test.js codex/test/portable.test.mjs",
+    "test:codex": "node --test codex/test/*.test.mjs",
+    "test:codex-runtime": "node --test codex/test/runtime.mjs",
     "check": "node --check index.js && node --check native-compaction.js && node --check client.js",
     "test:runtime": "node test/installed-runtime.cjs"
   },

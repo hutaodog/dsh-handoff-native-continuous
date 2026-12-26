@@ -1,0 +1,20 @@
+{
+  "name": "hutaodog-local",
+  "interface": {
+    "displayName": "Hutaodog · 会话工具"
+  },
+  "plugins": [
+    {
+      "name": "handoff-native",
+      "source": {
+        "source": "local",
+        "path": "./plugins/handoff-native"
+      },
+      "policy": {
+        "installation": "AVAILABLE",
+        "authentication": "ON_INSTALL"
+      },
+      "category": "Productivity"
+    }
+  ]
+}

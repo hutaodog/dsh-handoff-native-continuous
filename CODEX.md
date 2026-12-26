@@ -1,0 +1,104 @@
+# Handoff Native for Codex
+
+跟踪每个会话的上下文用量、轮数和步数，压缩后在同一会话继续工作。需要换会话时可以先预览交接摘要。插件沿用 DSH 版的默认阈值，摘要由 Codex 生成。
+
+**[下载 Codex v1.0.0 ZIP](https://github.com/hutaodog/dsh-handoff-native-continuous/releases/download/codex-v1.0.0/handoff-native-codex-1.0.0.zip)** · [发布说明与校验文件](https://github.com/hutaodog/dsh-handoff-native-continuous/releases/tag/codex-v1.0.0) · [安装与检查](#安装与检查) · [测试记录](./CODEX-TESTS.md)
+
+下载后完整解压，保留 `.agents`、`plugins` 和 `codex` 目录。已经克隆仓库的用户可在仓库根目录直接安装。两种方式均无需安装 DSH。
+
+## Windows 常驻状态条
+
+![状态条示例，依次显示上下文占用、轮数、步数、压缩次数和读数来源](./codex/statusbar/preview.png)
+
+状态条随 Codex 启动，关闭最后一个主窗口后自动退出。最小化再还原时会重新显示。它不创建托盘图标，升级时会清理旧版的 Windows 登录启动快捷方式。单击状态条可修改「随 Codex 启动」设置。
+
+安装插件后，可用 PowerShell 7 执行 `.\codex\statusbar\Setup.ps1 Install`。状态条自动寻找 Codex 输入框下沿。优先使用 Windows 子窗口，文字被覆盖时可切换到与 Codex 绑定的兼容显示层。未识别输入框时先在主窗口底部居中。悬停查看 token 用量，单击打开设置，左右拖动微调。没有新鲜的钩子读数时，状态条可从本地用量事件估算并标注来源。详情见[安装、数据来源和移除方法](./codex/statusbar/README.md)。
+
+## 先选运行方式
+
+| 功能 | 普通 Codex 桌面会话 | 使用 Start-Codex.cmd 的终端会话 |
+| --- | --- | --- |
+| 回合结束时达到可用上下文的 90% | Codex 原生自动压缩 | Codex 原生自动压缩 |
+| 85 轮、94 步或估算使用率 90% | 钩子发出提醒，可在输入框执行 `/compact` | 会话空闲并通过检查后自动请求原生压缩 |
+| 工作中的工具或未完成的回合 | 交给 Codex 本身处理 | 等待空闲，不打断工作 |
+| 查看计数、修改阈值、手动交接预览 | 已启用的技能 | 同一技能 |
+| 确认后向新会话发送 | 需要客户端提供创建对话工具 | 无此工具时交付本地 Markdown，明确显示尚未发送 |
+
+额外计数、提醒和启动器的阈值调度需要信任本插件的三个钩子。90% 回合末策略是 Codex 自带的用户级配置，独立生效。原有的回合中自动压缩、手动 `/compact`、模型、摘要提示及其他策略保持原样。安装时如果已有回合末阈值，包括显式的 0，会保留该值。
+
+**子代理** 有独立线程标识时，插件分别保存主会话和子代理的计数。子代理能否自动压缩取决于 Codex 运行时。桌面版尚未接入按 85 轮或 94 步自动压缩子代理的功能。终端启动器只能处理向它报告状态变化且允许压缩的线程。
+
+## 安装与检查
+
+此版本在 Windows 上使用 Codex CLI 0.180.0-alpha.5.1 和 Node.js 24.24.0 验证。终端启动器用到 Node 24 的 WebSocket 接口。无需 npm 依赖。Windows 的命令文件会优先寻找当前安装的 Codex 和随附 Node。其他环境需要把 `codex` 和 `node` 放入 PATH。
+
+在含有 `CODEX.md` 的文件夹打开 PowerShell 7。已安装时可直接使用第二条命令。
+
+```powershell
+.\codex\Start-Codex.cmd install
+.\codex\Start-Codex.cmd status
+```
+
+如需桌面状态条，插件安装成功后再运行以下命令。默认随 Codex 启动，关闭最后一个主窗口后自动退出。
+
+```powershell
+.\codex\statusbar\Setup.ps1 Install
+.\codex\statusbar\Setup.ps1 Status
+```
+
+使用独立安装的 Node.js 24 和 Codex CLI 时，也可以运行 `node codex/manage.mjs install` 和 `node codex/manage.mjs status`。状态条仅支持 Windows。
+
+1. 安装器使用 Codex 官方的本地市场和插件管理命令，安装 `handoff-native@hutaodog-local`。安装器会复制运行所需文件，插件不依赖开发目录。配套启动器仍位于本仓库的 `codex` 目录。
+2. 在桌面端打开「设置 → Hooks（钩子）」或在终端执行 `/hooks`。核对插件来源和下表中的三个事件，只信任你审阅过的定义。脚本内容更新后可能需要重新审阅。
+3. 新建会话。若插件列表仍未刷新，先结束正在执行的任务再重启 Codex。再次检查 `status`。`enabled` 表示技能可用，`ready` 表示三个钩子都已启用且受信任，`postTurnPercent` 是当前实际生效的回合末百分比。
+
+| 钩子 | 行为 |
+| --- | --- |
+| `PostModelRequest` | 按成功的模型请求计步，按不同的连续 turn_id 计轮，忽略失败和取消的尝试 |
+| `PostCompact` | 压缩提交后清零该线程的计数并记录时间，覆盖原生自动压缩及手动压缩 |
+| `Stop` | 标记当前回合已经结束，在普通桌面或 CLI 中按需提醒，不阻止结束或追加用户消息 |
+
+## 日常使用
+
+在 Codex 中可以说「查看当前会话的原生压缩状态」「将额外阈值改为 85 轮、94 步、90%」「关闭额外调度」或「先预览交接，等我确认再发到新会话」。技能名称为 `handoff-native:handoff-native`。新安装的插件从第一次收到事件起计数，不扫描现有对话。未观察到事件时显示未知。
+
+使用轮数或步数自动压缩时，在目标项目目录从 PowerShell 调用安装包里的 `codex\Start-Codex.cmd`。也可以从任意项目运行 `node "<本仓库完整路径>\codex\terminal.mjs"`。它启动标准 Codex 终端界面，对自己的 App Server 使用带一次性凭据的本机回环连接，退出时结束该服务。直接双击启动器将打开本仓库。已经打开的桌面会话不会被接管。
+
+调度器只检查自己服务器上从忙碌转为空闲的线程。核对最后一个已完成回合、队列和空闲状态后，调用 `thread/compact/start`。这项 API 先返回受理结果，成功与否以后续 `PostCompact` 为准。失败或结果未知时至少等 5 个新步骤且间隔满 30 秒才可能重试。该接口没有原子的“仅在空闲时压缩”条件，检查之后仍可能遇到并发操作，最终由 Codex 决定是否受理。子线程按可识别的独立 ID 计数，仅在宿主提供独立事件并允许调度时处理。
+
+每一步是一次成功的模型请求，工具调用次数不影响计数。插件估算上下文时使用最近一次请求的输入 token 数，配合本地模型目录的可用窗口或显式窗口。缺失窗口时显示未知。这个估算可能与 Codex 原生计算有差异。默认配置值用于首次安装，`on`、`off` 和 `set` 只影响额外调度和提醒，原生回合末阈值可在 Codex 的 `model_post_turn_compact_threshold_percent` 中独立调整。
+
+## 交接与数据
+
+手动交接先生成一份带编号的本地预览，其中包括工作目录和精简进度摘要。预览有效期 24 小时，后续预览操作会清理过期文件。确认绑定原会话和工作目录，重复确认会被拒绝。确认后生成 Markdown。桌面端有创建会话工具时，由技能在用户确认后将同一份内容发送一次。新会话创建或发送状态不明确时先检查侧边栏，避免重复提交。
+
+插件的计数文件不包含提示词、消息正文、工具输出或推理。手动摘要可能含项目内容，请先检查预览。设置、计数和交接文件保存在 `$CODEX_HOME/plugins/data/handoff-native-hutaodog-local/`。Windows 默认根目录为 `%USERPROFILE%\.codex`。没有自动导出聊天记录，没有写入当前项目。卸载后保留数据供用户自行处理。
+
+## 验证
+
+```powershell
+node --test 'test/*.test.js' 'codex/test/*.test.mjs'
+node --test codex/test/runtime.mjs
+.\codex\statusbar\Setup.ps1 Test
+```
+
+第一条使用 Node.js 24 运行 DSH、Codex 插件和状态条数据测试。第二条使用独立临时配置、真实 Codex 运行时和本地模型替身，不使用真实对话。第三条仅适用于 Windows，编译临时程序并检查状态条的绘图、定位和窗口行为。
+
+可选联网测试 `node codex/test/live.mjs --use-configured-provider` 会调用当前配置的模型，消耗少量额度。它在没有工具和工作区环境的临时线程里校验一次压缩前后的随机短语。详见 [本机测试记录](./CODEX-TESTS.md)。
+
+## 卸载
+
+如果安装了 Windows 状态条，先移除状态条。只安装了插件时执行第二条即可。
+
+```powershell
+.\codex\statusbar\Setup.ps1 Remove
+.\codex\Start-Codex.cmd uninstall
+```
+
+卸载器移除本插件及其本地市场，只在本安装器添加的 90% 配置仍保持原值时撤回该项。手动将同一项改回 90% 后，安装器无法区分来源。
+
+## 维护
+
+主要文件为 `plugins/handoff-native/` 下的技能、钩子和状态逻辑，以及 `codex/` 下的安装器、终端启动器、调度器和测试。`lib/thresholds.mjs` 复用原项目的纯阈值函数，测试会对照原文件及默认值。更新源码后重新执行安装命令即可。DSH 的安装与打包仍按 [原项目说明](./README.md) 操作。
+
+依据 Codex 的 [Hooks](https://developers.openai.com/codex/hooks/)、[插件结构](https://developers.openai.com/codex/plugins/build/)、[App Server](https://developers.openai.com/codex/app-server/) 和 [配置参考](https://developers.openai.com/codex/config-reference/) 实现。沿用原项目的 [MIT 许可证](./LICENSE)。

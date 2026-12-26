@@ -1,4 +1,30 @@
-# 会话交接与原生压缩
+# Handoff Native · DSH & Codex
+
+在长会话里跟踪上下文用量，调用宿主的原生压缩继续当前任务。需要换会话时，先预览交接内容，确认后再发送。
+
+| 使用环境 | 下载和安装 | 达到阈值后 |
+| --- | --- | --- |
+| **Codex 桌面版** | [下载 Codex v1.0.0 ZIP](https://github.com/hutaodog/dsh-handoff-native-continuous/releases/download/codex-v1.0.0/handoff-native-codex-1.0.0.zip) · [安装指南](./CODEX.md) | 默认在回合结束时由 Codex 按 90% 上下文阈值自动压缩。85 轮或 94 步触发提醒，可输入 `/compact` |
+| **Codex 终端版** | 解压同一 ZIP，安装后通过 [Start-Codex.cmd](./codex/Start-Codex.cmd) 启动 | 达到 85 轮、94 步或估算用量 90% 中的任一条件，空闲并通过检查后请求原生压缩 |
+| **DeepSeek Harness (DSH)** | [下载 DSH v1.3.0 TGZ](https://github.com/hutaodog/dsh-handoff-native-continuous/releases/download/v1.3.0/dsh-handoff-native-continuous-1.3.0.tgz) · [安装指南](#安装-v130) | 主会话和子代理各自计数，达到任一阈值后等待安全时机压缩 |
+
+## Handoff Native for Codex
+
+Windows 用户解压 ZIP，在含有 `CODEX.md` 的目录打开 PowerShell 7，依次运行下面的命令。第三条用于安装可选的桌面状态条。
+
+```powershell
+.\codex\Start-Codex.cmd install
+.\codex\Start-Codex.cmd status
+.\codex\statusbar\Setup.ps1 Install
+```
+
+首次安装会保留已有的回合末压缩设置。要启用轮数、步数提醒和终端调度，请先在 Codex「设置 → Hooks」或 `/hooks` 中审阅并信任插件的三个钩子。详情见 [Codex 版使用说明](./CODEX.md) 和 [测试范围](./CODEX-TESTS.md)。
+
+**Windows 状态条** 随 Codex 启动，显示在聊天输入框下沿。鼠标悬停查看 token 用量，单击修改提醒阈值。关闭最后一个主窗口后自动退出，无托盘图标。[查看状态条设置](./codex/statusbar/README.md)
+
+![状态条示例，显示上下文、轮数、步数、压缩次数和数据来源](./codex/statusbar/preview.png)
+
+## Handoff Native for DSH
 
 在同一 DSH 会话内，按额外阈值请求官方原生压缩，并在安全边界后继续任务。保留可预览、确认后发送的手动交接功能。
 
@@ -85,6 +111,10 @@ CI 配置在 Windows / Ubuntu、Node.js 22 / 24 上运行以上检查；发布�
 同样的安装版运行环境中，可用 `node --test test/installed-client-runtime.cjs` 单独运行客户端依赖回归。它使用真实 Cordis 服务与注入守卫，复现旧的两个命名空间权限错误，再用实际 `client.js` 的依赖声明验证就绪、卸载和重新加载；不模拟 React/DOM，也不代表浏览器视觉验收。
 
 ## English quick start
+
+**Codex** users can [download the Codex ZIP](https://github.com/hutaodog/dsh-handoff-native-continuous/releases/download/codex-v1.0.0/handoff-native-codex-1.0.0.zip) and follow the [Codex guide](./CODEX.md). Desktop uses native post-turn compaction and can show an optional Windows status bar. The included terminal launcher can also request compaction when a thread becomes idle. Review the three plugin hooks before enabling reminders or idle scheduling.
+
+### DSH
 
 This bundle adds threshold scheduling around official DSH compaction. **Defaults remain ON, 85 turns / 94 steps / 90% recorded context; any threshold qualifies.** DSH **0.2.2-rc.5** is the tested runtime. Broader manifest ranges are not a claim that every version has been tested.
 
