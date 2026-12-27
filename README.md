@@ -4,13 +4,15 @@
 
 | 使用环境 | 下载和安装 | 达到阈值后 |
 | --- | --- | --- |
-| **Codex 桌面版** | [Windows 安装指南](./CODEX.md) · [已发布的版本](https://github.com/hutaodog/dsh-handoff-native-continuous/releases) | v1.2.0 增加可选的[步骤压缩与自动续接](./CODEX.md#步骤压缩后自动续接)，保留空闲调度和中转保护 |
+| **Codex 桌面版** | [下载 Codex v1.2.0 ZIP](https://github.com/hutaodog/dsh-handoff-native-continuous/releases/download/codex-v1.2.0/handoff-native-codex-1.2.0.zip) · [Windows 安装指南](./CODEX.md) | 开启[步骤压缩后自动续接](./CODEX.md#步骤压缩后自动续接)后，可在工具步骤结束时压缩，再继续原任务 |
 | **Codex 终端版** | 安装后通过 [Start-Codex.cmd](./codex/Start-Codex.cmd) 启动 | 信任三个钩子后按阈值请求原生压缩 |
-| **DeepSeek Harness (DSH)** | [下载 DSH v1.3.0 TGZ](https://github.com/hutaodog/dsh-handoff-native-continuous/releases/download/v1.3.0/dsh-handoff-native-continuous-1.3.0.tgz) · [安装指南](#安装-v130) | 主会话和子代理各自计数，达到任一阈值后等待安全时机压缩 |
+| **DeepSeek Harness (DSH)** | [下载 DSH v1.3.0 TGZ](https://github.com/hutaodog/dsh-handoff-native-continuous/releases/download/codex-v1.2.0/dsh-handoff-native-continuous-1.3.0.tgz) · [安装指南](#安装-v130) | 主会话和子代理各自计数，达到任一阈值后等待安全时机压缩 |
+
+[联合发布说明](https://github.com/hutaodog/dsh-handoff-native-continuous/releases/tag/codex-v1.2.0) · [两个安装包的 SHA-256 校验值](https://github.com/hutaodog/dsh-handoff-native-continuous/releases/download/codex-v1.2.0/SHA256SUMS.txt)
 
 ## Handoff Native for Codex
 
-使用本版源码或完整解压 Codex v1.2.0 安装包。在含有 `CODEX.md` 的目录打开 PowerShell 7，依次运行下面的命令。第三条设置当前用户的 `CODEX_CLI_PATH`，供原图标启动时接入桌面调度。第四条安装可选状态条。完成后等任务结束，完全退出再打开 Codex。
+使用本版源码或完整解压 [Codex v1.2.0 安装包](https://github.com/hutaodog/dsh-handoff-native-continuous/releases/download/codex-v1.2.0/handoff-native-codex-1.2.0.zip)。在含有 `CODEX.md` 的目录打开 PowerShell 7，依次运行下面的命令。第三条设置当前用户的 `CODEX_CLI_PATH`，供原图标启动时接入桌面调度。第四条安装可选状态条。完成后等任务结束，完全退出再打开 Codex。
 
 ```powershell
 .\codex\Start-Codex.cmd install
@@ -21,7 +23,7 @@
 
 首次安装会保留已有的回合末压缩设置。桌面调度无需信任钩子。要启用独立钩子提醒和终端调度，请先在 Codex「设置 → Hooks」或 `/hooks` 中审阅并信任插件的三个钩子。详情见 [Codex 版使用说明](./CODEX.md) 和 [测试范围](./CODEX-TESTS.md)。
 
-**Windows 状态条** 随 Codex 启动，显示在聊天输入框下沿。鼠标悬停查看 token 用量，单击修改提醒阈值。关闭最后一个主窗口后自动退出，无托盘图标。[查看状态条设置](./codex/statusbar/README.md)
+**Windows 状态条** 随 Codex 启动，显示在聊天输入框下沿。单击可勾选「步骤压缩后自动续接」，此项默认关闭。主会话显示「实·续接」时，步数和中转保护线中先达到的一项会触发检查。若希望在没有重试时到第 94 步才触发，请将两项都设为 94。默认中转保护线为 80 次。[查看状态条设置](./codex/statusbar/README.md)
 
 ![状态条示例，显示上下文、轮数、步数、压缩次数和数据来源](./codex/statusbar/preview.png)
 

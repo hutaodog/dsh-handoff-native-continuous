@@ -2,7 +2,7 @@
 
 跟踪每个会话的上下文用量、轮数和步数，压缩后在同一会话继续工作。需要换会话时可以先预览交接摘要。插件沿用 DSH 版的默认阈值，摘要由 Codex 生成。
 
-**Codex v1.2.0** · [安装与检查](#安装与检查) · [步骤压缩后自动续接](#步骤压缩后自动续接) · [测试记录](./CODEX-TESTS.md)
+**[下载 Codex v1.2.0 ZIP](https://github.com/hutaodog/dsh-handoff-native-continuous/releases/download/codex-v1.2.0/handoff-native-codex-1.2.0.zip)** · [发布说明与校验文件](https://github.com/hutaodog/dsh-handoff-native-continuous/releases/tag/codex-v1.2.0) · [安装与检查](#安装与检查) · [步骤压缩后自动续接](#步骤压缩后自动续接) · [测试记录](./CODEX-TESTS.md)
 
 下载后完整解压，保留 `.agents`、`plugins` 和 `codex` 目录。已经克隆仓库的用户可在仓库根目录直接安装。两种方式均无需安装 DSH。
 

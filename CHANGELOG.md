@@ -1,6 +1,6 @@
 # Changelog
 
-## Handoff Native for Codex 1.2.0 — 2026-12-27
+## [Handoff Native for Codex 1.2.0](https://github.com/hutaodog/dsh-handoff-native-continuous/releases/tag/codex-v1.2.0) — 2026-12-27
 
 - Windows 桌面主会话可选[步骤压缩后自动续接](./CODEX.md#步骤压缩后自动续接)。达到步数或中转保护线时核对当前步骤的工具结果，原生压缩成功后在同一会话中以空输入继续任务。
 - 续接前核对工作回合、压缩回合、排队输入和当前会话状态。手动停止、出现新输入、摘要失败或状态不明时不会自动补发。该选项默认关闭，终端和子代理沿用原策略。
