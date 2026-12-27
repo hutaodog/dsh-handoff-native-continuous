@@ -20,20 +20,32 @@ namespace HandoffNative {
         public long? window {get;set;}
         public bool enabled {get;set;}
         public int level {get;set;}
-        public bool Ready {get {return source=="hooks"||source=="estimate";}}
+        public int relayGuardAt {get;set;}
+        public int retries {get;set;}
+        public string phase {get;set;}
+        public bool Ready {get {return source=="hooks"||source=="estimate"||source=="desktop";}}
+        public string Mode {get {
+            if(!enabled||phase=="off")return "关闭";
+            if(phase=="requested")return "压缩中";
+            if(phase=="failed")return "待核对";
+            if(phase=="waiting")return "待空闲";
+            if(phase=="native")return "仅原生";
+            return phase=="ready"?"自动":"仅提醒";
+        }}
         public string Tag {get {
             if(source=="idle") return "请打开本地会话";
             if(source=="loading") return "正在读取";
             if(source=="pending") return "待计数";
             if(!Ready) return "数据暂不可用";
-            return source=="estimate" ? "估算" : "钩子";
+            return (source=="estimate"?"估":source=="hooks"?"钩":"实")+"·"+Mode;
         }}
         public string Usage {get {return percent.HasValue ? percent.Value.ToString("0.#",CultureInfo.InvariantCulture)+"%" : "—";}}
         public string Details {get {
-            string desc = source=="hooks" ? "轮数、步数取自插件钩子" : source=="estimate" ? "按本地用量事件估算轮数和步数" : Tag;
+            string desc = source=="hooks" ? "钩子计数" : source=="estimate" ? "用量估算" : source=="desktop"?"服务事件计数":Tag;
             if(Ready && tokens.HasValue && window.HasValue)
                 desc=String.Format("上下文约 {0}    {1:N0} / {2:N0} tokens\n",Usage,tokens,window)+desc;
-            if(Ready) desc+="\n"+(!enabled ? "额外提醒已关闭" : level==2?"已达提醒阈值，可在对话中输入 /compact":level==1?"已接近提醒阈值":"未达提醒阈值");
+            if(Ready) desc+="  ·  "+Mode+"  ·  额外失败或重试 "+retries+" 次\n"+
+                (!enabled?"插件调度已关闭":phase=="native"?"此线程仅支持 Codex 原生上下文压缩":phase=="failed"?"压缩未确认，请检查会话并按需执行 /compact":phase=="requested"?"已请求压缩，等待完成记录":phase=="waiting"?"保护已触发，等待会话空闲":phase=="ready"?"空闲自动压缩已接入":"自动压缩未接入，可在会话里输入 /compact");
             return desc;
         }}
     }
@@ -133,23 +145,23 @@ namespace HandoffNative {
                         text("点按设置",muted,272,52);
                     }
                 }else if(mini){
-                    text((m.source=="estimate"?"约 ":"")+m.Usage,usage,1,58);
-                    split(62);text(Short(m.turn)+" 轮",metric(m.turn,m.turnLimit,ink),66,38);
-                    text(Short(m.step)+" 步",metric(m.step,m.stepLimit,ink),106,39);
-                    split(149);text("压缩 "+Short(m.count),ink,153,42);
+                    text((m.source=="estimate"?"约 ":"")+m.Usage,usage,0,46);
+                    split(49);text(Short(m.turn)+"轮",metric(m.turn,m.turnLimit,ink),51,30);
+                    text(Short(m.step)+"步",metric(m.step,m.stepLimit,ink),82,31);
+                    split(114);text("压"+Short(m.count),ink,116,26);text(m.Tag,m.phase=="ready"?normal:warm,144,51);
                 }else{
                     text("上下文",muted,0,36);text(m.Usage,usage,38,36);
-                    float start=81*unit,len=31*unit;
+                    float start=78*unit,len=19*unit;
                     using(var p=new Pen(edge,3*s){StartCap=LineCap.Round,EndCap=LineCap.Round}){
                         g.DrawLine(p,start,mid,start+len,mid);
                         if(m.percent>0){p.Color=usage;g.DrawLine(p,start,mid,start+len*(float)Math.Min(1,m.percent.Value/100),mid);}
                     }
-                    split(121);
-                    text("轮",muted,128,13);text(Short(m.turn)+"/"+Short(m.turnLimit),metric(m.turn,m.turnLimit,ink),143,35);
-                    split(184);
-                    text("步",muted,191,13);text(Short(m.step)+"/"+Short(m.stepLimit),metric(m.step,m.stepLimit,ink),205,35);
-                    split(246);
-                    text("压缩 "+Short(m.count)+" 次",ink,252,44);text(m.Tag,muted,302,24);
+                    split(105);
+                    text("轮",muted,109,13);text(Short(m.turn)+"/"+Short(m.turnLimit),metric(m.turn,m.turnLimit,ink),123,35);
+                    split(162);
+                    text("步",muted,166,13);text(Short(m.step)+"/"+Short(m.stepLimit),m.level==2?alert:metric(m.step,m.stepLimit,ink),180,35);
+                    split(219);
+                    text("压缩 "+Short(m.count)+" 次",ink,222,44);text(m.Tag,!m.enabled?muted:m.phase=="ready"?normal:m.phase=="failed"?alert:warm,269,56);
                 }
             }
             return bmp;

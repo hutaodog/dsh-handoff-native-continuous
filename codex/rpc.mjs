@@ -51,8 +51,8 @@ class Client extends EventEmitter {
     if (!this.closed) {this.closed=true; this.disconnect(); this.emit('disconnected')}
   }
 }
-export async function stdio(cwd=process.cwd()) {
-  const child=spawn(codex,['app-server','--stdio'],{cwd,windowsHide:true,stdio:['pipe','pipe','ignore']})
+export async function stdio(cwd=process.cwd(),{executable=codex,args=['app-server','--stdio']}={}) {
+  const child=spawn(executable,args,{cwd,windowsHide:true,stdio:['pipe','pipe','ignore']})
   const client=new Client(msg=>child.stdin.write(JSON.stringify(msg)+'\n'),()=>{
     child.stdin.end()
     setTimeout(()=>{if(child.exitCode==null) child.kill()},2000).unref()

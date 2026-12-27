@@ -4,7 +4,7 @@ using System.IO;
 using System.Security.Principal;
 using System.Windows.Forms;
 
-[assembly:System.Reflection.AssemblyFileVersion("1.2.0.0")]
+[assembly:System.Reflection.AssemblyFileVersion("1.3.0.0")]
 
 namespace HandoffNative {
     // The application ID stays the same across Store updates.

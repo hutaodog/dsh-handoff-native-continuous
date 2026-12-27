@@ -18,9 +18,12 @@ const cwd=join(testdir,'project'), home=join(testdir,'home')
 mkdirSync(cwd);mkdirSync(home)
 process.env.CODEX_HOME=home
 for(const key of ['PLUGIN_DATA','CODEX_THREAD_ID','CODEX_SESSION_ID','HANDOFF_NATIVE_MANAGED','OPENAI_API_KEY']) delete process.env[key]
-const {stdio,localServer,connect,inspect,pluginId}=await import('../rpc.mjs')
+const {stdio,localServer,connect,inspect,pluginId,codex}=await import('../rpc.mjs')
 const {watch}=await import('../scheduler.mjs')
-const {read,stateFile,updateConfig}=await import('../../plugins/handoff-native/lib/storage.mjs')
+const {read,stateFile,updateConfig,guardStatus,guardFile}=await import('../../plugins/handoff-native/lib/storage.mjs')
+const desktop=()=>process.env.HANDOFF_TEST_LAUNCHER?
+  stdio(cwd,{executable:process.env.HANDOFF_TEST_LAUNCHER,args:['-c','features.code_mode_host=true','app-server','--analytics-default-enabled','-c','analytics.enabled=false']}):
+  stdio(cwd,{executable:process.execPath,args:['--no-warnings',join(repo,'codex/desktop/server.mjs'),codex,'app-server','--stdio']})
 const file=join(home,'config.toml')
 const requests=[]
 let failNextSummary=false
@@ -30,6 +33,7 @@ const model=createServer(async(req,res)=>{
   const body=JSON.parse(s), prompt=body.input.at(-1)?.content?.[0]?.text||''
   const summary=/CONTEXT CHECKPOINT COMPACTION|summarize the conversation/i.test(prompt)
   requests.push({summary,input:body.input})
+  if(prompt==='fixture limit')return res.writeHead(400,{'Content-Type':'application/json'}).end(JSON.stringify({error:{code:'session_turn_limit_exceeded',message:'This conversation has reached 100 model turns.',type:'invalid_request_error'}}))
   if (summary && failNextSummary) {
     failNextSummary=false
     return res.writeHead(400,{'Content-Type':'application/json'}).end(JSON.stringify({error:{message:'fixture rejection',type:'invalid_request_error'}}))
@@ -92,6 +96,97 @@ try {
   model.listen(0,'127.0.0.1'); await once(model,'listening')
   writeFileSync(file,'model="gpt-5.4"\nmodel_provider="fixture"\nmodel_context_window=100000\nmodel_auto_compact_token_limit=99000\n'+
     '[model_providers.fixture]\nname="fixture"\nbase_url="http://127.0.0.1:'+model.address().port+'/v1"\nwire_api="responses"\nrequest_max_retries=0\nstream_max_retries=0\n')
+  await test('desktop app server without trusted hooks: independent idle guard, compaction and continuation',async()=>{
+    const installation=manage('install')
+    assert.equal(installation.ready,false);assert.equal(installation.enabled,true)
+    updateConfig({relayGuardAt:2})
+    const client=await desktop()
+    try {
+      const id=await thread(client),second=await thread(client), interrupted=[],observed=[]
+      client.on('turn/completed',p=>{if(p.turn.status!=='completed') interrupted.push(p.turn.status)})
+      client.on('item/completed',p=>{if(p.item.type==='contextCompaction')observed.push(p.threadId)})
+      await turn(client,id,'alpha');await turn(client,second,'other')
+      await sleep(700)
+      assert.equal(guardStatus(id)?.step,1,JSON.stringify(read(guardFile(id))))
+      assert.equal(guardStatus(second)?.step,1);assert.equal(observed.length,0)
+      await turn(client,id,'bravo')
+      for(let i=0;i<75&&!observed.length;i++)await sleep(100)
+      assert.deepEqual(observed,[id],JSON.stringify(read(guardFile(id))))
+      await sleep(600)
+      assert.equal(guardStatus(id)?.step,0,JSON.stringify(read(guardFile(id))))
+      assert.equal(guardStatus(id)?.compactions,1);assert.equal(guardStatus(second)?.step,1)
+      await turn(client,id,'continue')
+      assert.match(JSON.stringify(requests.at(-1).input),/SAVED_MARKER_42/)
+      await sleep(650);assert.equal(guardStatus(id)?.step,1,JSON.stringify(read(guardFile(id))))
+      assert.deepEqual(interrupted,[]);assert.deepEqual(observed,[id]);assert.equal(read(stateFile(id)),null)
+    }finally{client.close();updateConfig({relayGuardAt:80})}
+  })
+  await test('desktop guard recovers from a confirmed gateway turn limit only after the failed turn',async()=>{
+    const client=await desktop()
+    try{
+      const id=await thread(client),commits=[]
+      client.on('item/completed',p=>{if(p.item.type==='contextCompaction')commits.push(p.threadId)})
+      await turn(client,id,'before limit')
+      const finished=waitFor(client,'turn/completed',p=>p.threadId===id)
+      await client.rpc('turn/start',{threadId:id,input:[{type:'text',text:'fixture limit'}]})
+      const {turn:failed}=await finished
+      assert.equal(failed.status,'failed')
+      for(let i=0;i<40&&!commits.length;i++)await sleep(100)
+      assert.deepEqual(commits,[id],JSON.stringify([failed.error,read(guardFile(id))]))
+      await sleep(500);assert.equal(guardStatus(id)?.step,0)
+      await turn(client,id,'after limit');assert.match(JSON.stringify(requests.at(-1).input),/SAVED_MARKER_42/)
+    }finally{client.close()}
+  })
+  await test('desktop rejected summary does not clear counts, repeat, or interrupt',async()=>{
+    updateConfig({relayGuardAt:1})
+    const client=await desktop()
+    try{
+      const id=await thread(client),before=requests.length
+      failNextSummary=true
+      await turn(client,id,'test rejection')
+      for(let i=0;i<40&&guardStatus(id)?.phase!=='failed';i++)await sleep(100)
+      await sleep(800)
+      const state=guardStatus(id)
+      assert.deepEqual([state?.step,state?.compactions,state?.phase],[1,0,'failed'],JSON.stringify(state))
+      assert.equal(requests.slice(before).filter(r=>r.summary).length,1)
+    }finally{client.close();failNextSummary=false;updateConfig({relayGuardAt:80})}
+  })
+  if(process.env.HANDOFF_LONG_TEST==='1')await test('desktop reserve at 80 after restart and reloading an existing conversation',async()=>{
+    updateConfig({relayGuardAt:80})
+    let client=await desktop()
+    try{
+      const id=await thread(client),commits=[]
+      for(let n=1;n<=40;n++)await turn(client,id,'before restart '+n)
+      await sleep(700);assert.equal(guardStatus(id)?.step,40)
+      client.close();await sleep(1400);client=await desktop()
+      client.on('item/completed',p=>{if(p.item.type==='contextCompaction')commits.push(p.threadId)})
+      await client.rpc('thread/resume',{threadId:id,cwd})
+      for(let n=41;n<=79;n++)await turn(client,id,'after restart '+n)
+      await sleep(750);assert.equal(guardStatus(id)?.step,79,JSON.stringify(read(guardFile(id))))
+      assert.deepEqual(commits,[])
+      await turn(client,id,'step 80')
+      for(let n=0;n<90&&!commits.length;n++)await sleep(100)
+      await sleep(500);assert.deepEqual(commits,[id],JSON.stringify(read(guardFile(id))))
+      assert.equal(guardStatus(id)?.step,0);await turn(client,id,'step 81')
+      assert.match(JSON.stringify(requests.at(-1).input),/SAVED_MARKER_42/)
+    }finally{client.close()}
+  })
+  if(process.env.HANDOFF_LONG_TEST==='1')await test('desktop native 94-step boundary without an early reserve',async()=>{
+    updateConfig({relayGuardAt:0,nativeTurnsSoft:150,nativeStepsSoft:94})
+    const client=await desktop()
+    try{
+      const id=await thread(client),commits=[]
+      client.on('item/completed',p=>{if(p.item.type==='contextCompaction')commits.push(p.threadId)})
+      for(let n=1;n<=93;n++)await turn(client,id,'scripted '+n)
+      await sleep(750);assert.equal(guardStatus(id)?.step,93,JSON.stringify(read(guardFile(id))))
+      assert.deepEqual(commits,[])
+      await turn(client,id,'scripted 94')
+      for(let n=0;n<90&&!commits.length;n++)await sleep(100)
+      await sleep(500);assert.deepEqual(commits,[id],JSON.stringify(read(guardFile(id))))
+      assert.equal(guardStatus(id)?.step,0);await turn(client,id,'scripted 95')
+      assert.match(JSON.stringify(requests.at(-1).input),/SAVED_MARKER_42/)
+    }finally{client.close();updateConfig({relayGuardAt:80,nativeTurnsSoft:85})}
+  })
   await test('clean install, real skill discovery, review gate and idempotent install',async()=>{
     assert.equal(manage('install').postTurnPercent,90)
     await fixtureTrust()

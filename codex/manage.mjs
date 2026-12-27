@@ -3,7 +3,7 @@ import {fileURLToPath} from 'node:url'
 import {existsSync, mkdirSync, readFileSync, rmdirSync, unlinkSync} from 'node:fs'
 import {join,dirname,resolve} from 'node:path'
 import {codex,inspect,pluginId,stdio} from './rpc.mjs'
-import {atomic,config,home,read,save,root} from '../plugins/handoff-native/lib/storage.mjs'
+import {atomic,config,home,read,save,root,relayLimit} from '../plugins/handoff-native/lib/storage.mjs'
 
 const market='hutaodog-local', key='model_post_turn_compact_threshold_percent'
 const repo=fileURLToPath(new URL('../',import.meta.url))
@@ -40,7 +40,7 @@ async function status() {
     const {hooks,skill,ready}=await inspect(server), pct=await settings(server)
     return {pluginId,skill:skill?.name??null,enabled:!!skill?.enabled,ready,
       hooks:hooks.map(({eventName,enabled,trustStatus})=>({eventName,enabled,trustStatus})),
-      postTurnPercent:pct.effective, settings:config()}
+      postTurnPercent:pct.effective, settings:{...config(),relayGuardAt:relayLimit(config())}}
   })
 }
 async function install() {

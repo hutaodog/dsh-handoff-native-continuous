@@ -1,8 +1,8 @@
-import {config,locked,read,save,stateFile} from '../plugins/handoff-native/lib/storage.mjs'
+import {config,locked,read,save,stateFile,relayDue} from '../plugins/handoff-native/lib/storage.mjs'
 import {nativeDue} from '../plugins/handoff-native/lib/thresholds.mjs'
 
 export function eligible(state,c,now) {
-  if (!state || !state.step || !nativeDue(state,c)) return false
+  if (!state || !state.step || !(nativeDue(state,c)||relayDue(state,c))) return false
   const a=state.lastAttempt
   return !a || (state.step>=a.step+5 && now-a.time>=30000)
 }

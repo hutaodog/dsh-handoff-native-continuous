@@ -1,5 +1,6 @@
 import {randomUUID} from 'node:crypto'
 import {existsSync, readdirSync, rmSync, statSync, writeFileSync} from 'node:fs'
+import {guardStatus,relayLimit} from './lib/storage.mjs'
 import {join} from 'node:path'
 import {config, locked, read, root, save, stateFile, updateConfig, validId} from './lib/storage.mjs'
 import {report} from './lib/meter.mjs'
@@ -55,7 +56,16 @@ function finish(id, confirm) {
 }
 async function main() {
   switch(command) {
-    case 'status': return {thread:thread??null,...report(thread?read(stateFile(thread)):null)}
+    case 'status': {
+      const desktop=thread?guardStatus(thread):null
+      const stats=report(desktop??(thread?read(stateFile(thread)):null))
+      return {thread:thread??null,...stats,relayGuardAt:relayLimit(config()),
+        source:desktop?'desktop':stats.observed?'hooks':'unknown',desktopGuard:desktop?.phase??'offline'}
+    }
+    case 'guard': {
+      if(args.length!==1||!/^\d+$/.test(args[0])) throw Error('使用 guard <保护阈值>，0 关闭')
+      return updateConfig({relayGuardAt:Number(args[0])})
+    }
     case 'on': case 'off': return updateConfig({nativeCompactionEnabled:command==='on'})
     case 'set': {
       if (args.length!==3) throw Error('使用 set 85 94 90')
@@ -68,7 +78,7 @@ async function main() {
     }
     case 'preview': return await preview()
     case 'confirm': case 'cancel': return finish(args[0],command==='confirm')
-    default: throw Error('可用命令 status | on | off | set <轮> <步> <百分比> | template <文本> | preview | confirm <编号> | cancel <编号>')
+    default: throw Error('可用命令 status | on | off | guard <保护线> | set <轮> <步> <百分比> | template <文本> | preview | confirm <编号> | cancel <编号>')
   }
 }
 try { console.log(JSON.stringify(await main(),null,2)) }

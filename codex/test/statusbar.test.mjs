@@ -84,7 +84,7 @@ test('Warn at 80%, mark due at threshold, allow disabling extra reminders',()=>{
 })
 test('Settings use plugin validation, preserve templates and never expose private fields',()=>{
   updateConfig({handoffPrompt:'PRIVATE_TEST_TAG'})
-  const next={enabled:true,stepLimit:21,turnLimit:18,percentLimit:75.5}
+  const next={enabled:true,stepLimit:21,turnLimit:18,percentLimit:75.5,relayGuardAt:80}
   assert.deepEqual(changePreferences(next),next);assert.equal(config().nativeContextSoft,.755)
   assert.equal(config().handoffPrompt,'PRIVATE_TEST_TAG');assert.throws(()=>changePreferences({...next,stepLimit:0}))
   assert.throws(()=>changePreferences({...next,enabled:'false'}));assert.throws(()=>changePreferences({...next,percentLimit:101}))

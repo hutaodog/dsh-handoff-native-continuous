@@ -131,7 +131,8 @@ namespace HandoffNative {
                 if(updated.source=="loading")next=DateTime.MinValue;
                 line.Dirty|=state.Usage!=updated.Usage||state.Tag!=updated.Tag||state.turn!=updated.turn||state.step!=updated.step||
                     state.tokens!=updated.tokens||state.window!=updated.window||state.count!=updated.count||state.level!=updated.level||state.enabled!=updated.enabled||state.turnLimit!=updated.turnLimit||
-                    state.stepLimit!=updated.stepLimit||state.percentLimit!=updated.percentLimit;
+                    state.stepLimit!=updated.stepLimit||state.percentLimit!=updated.percentLimit||
+                    state.retries!=updated.retries||state.relayGuardAt!=updated.relayGuardAt;
                 state=updated;
                 RefreshLine();
             }catch(System.ComponentModel.Win32Exception){Clear();}

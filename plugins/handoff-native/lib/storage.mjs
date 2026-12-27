@@ -6,6 +6,22 @@ import { randomUUID } from 'node:crypto'
 export const home = process.env.CODEX_HOME || join(homedir(), '.codex')
 export const root = process.env.PLUGIN_DATA || join(home, 'plugins', 'data', 'handoff-native-hutaodog-local')
 export const settingsFile = join(root, 'settings.json')
+// A separate reserve for gateways that count more than successful requests.
+// A zero limit disables the reserve without changing Codex's own settings.
+export const relayLimit = c => c.relayGuardAt ?? 80
+export const relayDue = (s,c) => c.nativeCompactionEnabled && relayLimit(c)>0 &&
+  s.step>0 && s.step+(s.retries??0)>=relayLimit(c)
+export const guardFile = id => join(root,'desktop','thread-'+validId(id)+'.json')
+export const heartbeatFile = join(root,'desktop','service.json')
+export function guardStatus(id,now=Date.now()) {
+  try {
+    const beat=read(heartbeatFile), info=read(guardFile(id))
+    if (!beat?.run || beat.run!==info?.run || !Number.isSafeInteger(beat.time) ||
+        now<beat.time || now-beat.time>12000 || !Number.isSafeInteger(beat.pid) || beat.pid<=0) return null
+    process.kill(beat.pid,0)
+    return info
+  } catch { return null }
+}
 export const defaults = Object.freeze({nativeCompactionEnabled:true, nativeTurnsSoft:85,
   nativeStepsSoft:94, nativeContextSoft:0.9})
 
@@ -51,6 +67,7 @@ export function locked(file, change) {
 }
 export function validate(c) {
   if (typeof c.nativeCompactionEnabled !== 'boolean' ||
+      !Number.isSafeInteger(relayLimit(c)) || relayLimit(c)<0 || relayLimit(c)>1000000 ||
       ![c.nativeTurnsSoft,c.nativeStepsSoft].every(n=>Number.isSafeInteger(n) && n>0) ||
       !(Number.isFinite(c.nativeContextSoft) && c.nativeContextSoft > 0 && c.nativeContextSoft <= 1)) {
     throw Error('轮数与步数须为正整数，上下文百分比须大于 0 且不超过 100')

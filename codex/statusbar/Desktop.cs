@@ -102,7 +102,7 @@ namespace HandoffNative {
         }
     }
     internal sealed class Options:Form {
-        NumericUpDown turns,steps,pct;
+        NumericUpDown turns,steps,pct,reserve;
         CheckBox on,auto,manual,mini,light;
         Button apply;
         Meter meter;
@@ -131,21 +131,24 @@ namespace HandoffNative {
             Text="Codex 压缩状态条";Font=new Font("Microsoft YaHei UI",9f);BackColor=Color.White;
             FormBorderStyle=FormBorderStyle.FixedDialog;MaximizeBox=MinimizeBox=false;StartPosition=FormStartPosition.CenterScreen;
             AutoScaleMode=AutoScaleMode.None;
-            ClientSize=new Size(430,462);ShowInTaskbar=false;
+            ClientSize=new Size(430,508);ShowInTaskbar=false;
             Caption("会话用量",22,16,380,27).Font=new Font(Font.FontFamily,11f,FontStyle.Bold);
             Caption(state.Details,22,45,392,63);
-            on=Check("启用插件的额外阈值提醒",22,113,state.enabled);on.Enabled=canEdit;
+            on=Check("启用阈值提醒与已接入的空闲自动压缩",22,113,state.enabled);on.Enabled=canEdit;
             turns=Number("轮数",22,state.turnLimit,1000000,0);steps=Number("步数",157,state.stepLimit,1000000,0);
             pct=Number("上下文占用 (%)",292,(decimal)state.percentLimit,100,2);
-            help=Caption(canEdit?"这些阈值控制插件提醒和文字颜色。自动压缩仍由 Codex 控制。":"未读取到插件配置，暂时只能调整外观。",22,208,389,42);
-            Caption("显示和启动",22,252,350,27).Font=new Font(Font.FontFamily,11f,FontStyle.Bold);
-            manual=Check("保留横向微调",22,290,pos.Manual);mini=Check("精简模式",231,290,pos.Mini);
+            Caption("中转保护线",22,209,90,23);
+            reserve=new NumericUpDown{Location=new Point(108,206),Width=78,Minimum=0,Maximum=1000000,Value=state.relayGuardAt,Enabled=canEdit};Controls.Add(reserve);
+            Caption("次本地请求，填 0 关闭提前保护",195,209,218,23);
+            help=Caption(canEdit?"保护线含可观察的失败和重试。自动模式等到回合结束，无法保证单次长任务不触及服务端上限。":"未读取到插件配置，暂时只能调整外观。",22,244,389,45);
+            Caption("显示和启动",22,298,350,27).Font=new Font(Font.FontFamily,11f,FontStyle.Bold);
+            manual=Check("保留横向微调",22,336,pos.Manual);mini=Check("精简模式",231,336,pos.Mini);
             bool startWithApp=Program.StartWithCodex;
-            light=Check("强制浅色外观",22,322,pos.Light);auto=Check("随 Codex 启动",231,322,startWithApp);
-            Caption("默认对齐输入框。左右拖动可微调，右键可恢复。",22,364,391,25);
-            var center=Action("恢复位置",22,403,100);center.Click+=delegate{reset=true;manual.Checked=false;center.Text="保存后恢复";};
-            var cancel=Action("取消",226,403,83);cancel.DialogResult=DialogResult.Cancel;CancelButton=cancel;
-            apply=Action("保存",320,403,86);apply.BackColor=Color.FromArgb(19,107,92);apply.ForeColor=Color.White;
+            light=Check("强制浅色外观",22,368,pos.Light);auto=Check("随 Codex 启动",231,368,startWithApp);
+            Caption("实 = 服务事件，估 = 本地估算，钩 = 插件钩子。",22,410,391,25);
+            var center=Action("恢复位置",22,449,100);center.Click+=delegate{reset=true;manual.Checked=false;center.Text="保存后恢复";};
+            var cancel=Action("取消",226,449,83);cancel.DialogResult=DialogResult.Cancel;CancelButton=cancel;
+            apply=Action("保存",320,449,86);apply.BackColor=Color.FromArgb(19,107,92);apply.ForeColor=Color.White;
             apply.FlatAppearance.BorderSize=0;AcceptButton=apply;
             using(var screen=CreateGraphics()){
                 float zoom=screen.DpiX/96f;
@@ -154,9 +157,9 @@ namespace HandoffNative {
             apply.Click+=async delegate {
                 apply.Enabled=false;
                 try {
-                    if(canEdit&&(state.enabled!=on.Checked || state.turnLimit!=turns.Value || state.stepLimit!=steps.Value || Math.Round((decimal)state.percentLimit,2)!=pct.Value)){
+                    if(canEdit&&(state.enabled!=on.Checked || state.turnLimit!=turns.Value || state.stepLimit!=steps.Value || state.relayGuardAt!=reserve.Value || Math.Round((decimal)state.percentLimit,2)!=pct.Value)){
                         while(meter.Busy)await Task.Delay(80);
-                        Reading result=await meter.Call(new {action="set",enabled=on.Checked,turnLimit=(int)turns.Value,stepLimit=(int)steps.Value,percentLimit=pct.Value});
+                        Reading result=await meter.Call(new {action="set",enabled=on.Checked,turnLimit=(int)turns.Value,stepLimit=(int)steps.Value,percentLimit=pct.Value,relayGuardAt=(int)reserve.Value});
                         if(result.source!="saved")throw new IOException();
                     }
                     if(auto.Checked!=startWithApp){Startup.Configure(auto.Checked);startWithApp=auto.Checked;}

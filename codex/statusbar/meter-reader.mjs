@@ -2,7 +2,7 @@
 import {DatabaseSync} from 'node:sqlite'
 import {closeSync,existsSync,fstatSync,openSync,readSync,realpathSync} from 'node:fs'
 import {basename,isAbsolute,join,relative,sep} from 'node:path'
-import {config,home,read,stateFile,updateConfig} from '../../plugins/handoff-native/lib/storage.mjs'
+import {config,home,read,stateFile,updateConfig,guardStatus,relayLimit} from '../../plugins/handoff-native/lib/storage.mjs'
 
 const uuid=/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i
 const valid=n=>Number.isSafeInteger(n)&&n>=0
@@ -127,27 +127,33 @@ export class RolloutMeter {
 
 export function preferences(c=config()) {
   return {enabled:c.nativeCompactionEnabled,turnLimit:c.nativeTurnsSoft,stepLimit:c.nativeStepsSoft,
-    percentLimit:Math.round(c.nativeContextSoft*1000000)/10000}
+    percentLimit:Math.round(c.nativeContextSoft*1000000)/10000,relayGuardAt:relayLimit(c)}
 }
 export function changePreferences(next) {
-  const {enabled,turnLimit,stepLimit,percentLimit}=next
+  const {enabled,turnLimit,stepLimit,percentLimit,relayGuardAt=relayLimit(config())}=next
   if (typeof enabled!=='boolean'||![turnLimit,stepLimit].every(n=>Number.isSafeInteger(n)&&n>=1&&n<=1000000)||
     !Number.isFinite(percentLimit)||percentLimit<=0||percentLimit>100) throw Error('invalid settings')
   return preferences(updateConfig({nativeCompactionEnabled:enabled,nativeTurnsSoft:turnLimit,
-    nativeStepsSoft:stepLimit,nativeContextSoft:percentLimit/100}))
+    nativeStepsSoft:stepLimit,nativeContextSoft:percentLimit/100,relayGuardAt}))
 }
-export function snapshot(m,h,settings=preferences()) {
+export function snapshot(m,h,settings=preferences(),guard=null) {
   const hooks=!!h&&[h.step,h.turn,h.compactions,h.updatedAt].every(valid)&&
     (!m.seen||(h.updatedAt+4000>=m.updated&&(h.updatedAt>=m.compactedAt||h.lastCompactAt+4000>=m.compactedAt)))
-  const source=hooks?'hooks':m.seen?'estimate':'pending'
-  const window=m.window??(hooks?h.contextWindow:null)
-  const tokens=(hooks&&h.lastCompactAt>m.updated)?null:(m.tokens??(hooks?h.lastInputTokens:null))
+  const active=guard&&[guard.step,guard.turn,guard.compactions,guard.updatedAt].every(valid)&&
+    guard.updatedAt>=m.compactedAt&&guard.compactions>=m.compactions&&
+    (guard.compactions>m.compactions||guard.step>=m.step)
+  const source=active?'desktop':hooks?'hooks':m.seen?'estimate':'pending'
+  const window=active?guard.contextWindow??m.window:m.window??(hooks?h.contextWindow:null)
+  const tokens=active?guard.lastInputTokens:(hooks&&h.lastCompactAt>m.updated)?null:(m.tokens??(hooks?h.lastInputTokens:null))
   const pct=valid(tokens)&&valid(window)&&window>0?tokens/window*100:null
-  const counters=hooks?h:m
+  const counters=active?guard:hooks?h:m
   const turn=source==='pending'?null:counters.turn,step=source==='pending'?null:counters.step
-  const count=source==='pending'?null:Math.max(hooks?h.compactions:0,m.compactions)
-  const load=settings.enabled?Math.max((pct??0)/settings.percentLimit,turn/settings.turnLimit,step/settings.stepLimit):0
-  return {...settings,source,turn,step,count,percent:pct==null?null:Math.round(pct*10)/10,
+  const count=source==='pending'?null:Math.max(counters.compactions,m.compactions)
+  const retries=valid(counters.retries)?counters.retries:0
+  const reserve=settings.relayGuardAt>0?(step+retries)/settings.relayGuardAt:0
+  const phase=!settings.enabled?'off':active?guard.phase:'offline'
+  const load=settings.enabled?Math.max(reserve,(pct??0)/settings.percentLimit,turn/settings.turnLimit,step/settings.stepLimit):0
+  return {...settings,source,turn,step,count,retries,phase,percent:pct==null?null:Math.round(pct*10)/10,
     tokens:valid(tokens)?tokens:null,window:valid(window)&&window>0?window:null,
     level:load>=1?2:load>=0.8?1:0}
 }
@@ -165,6 +171,6 @@ export function makeReader() {
       if (!meter.poll(file)) return {...prefs,source:'loading'}
     } catch {meter.reset();file=null}
     if (id!==selectedThread()) return {...prefs,source:'loading'}
-    return snapshot(meter,hook,prefs)
+    return snapshot(meter,hook,prefs,guardStatus(id))
   }
 }

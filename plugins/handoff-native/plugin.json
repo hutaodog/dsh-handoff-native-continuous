@@ -1,7 +1,7 @@
 {
   "name": "handoff-native",
-  "version": "1.0.0",
-  "description": "按会话跟踪轮数、步数与原生压缩次数，达到阈值时提醒，支持预览并确认交接。配套终端启动器可在会话空闲时请求自动压缩。",
+  "version": "1.1.0",
+  "description": "按会话跟踪轮数、步数和原生压缩次数，支持交接预览。配套 Windows 桌面或终端启动器可在回合结束后按阈值请求自动压缩。",
   "author": {
     "name": "hutaodog"
   },
@@ -17,7 +17,7 @@
       "hooks": "./hooks/hooks.json",
       "interface": {
         "displayName": "Handoff Native for Codex",
-        "shortDescription": "查看上下文用量、设置压缩提醒，预览并确认会话交接。",
+        "shortDescription": "查看用量，设置压缩和中转保护阈值，预览并确认交接。",
         "developerName": "hutaodog",
         "category": "Productivity",
         "defaultPrompt": [
