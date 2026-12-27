@@ -1,5 +1,6 @@
-// Only schedule on the app server launched for this desktop instance. No resume,
-// steer, interruption, approval, synthetic chat message, or second thread owner.
+// Only schedule on this desktop's own app server. No second owner, approval,
+// chat replay or synthetic input. Step continuation is explicitly opt-in.
+import {checkpoints} from './checkpoint.mjs'
 import {randomUUID} from 'node:crypto'
 import {existsSync} from 'node:fs'
 import {join} from 'node:path'
@@ -17,18 +18,21 @@ const allowed=()=>existsSync(join(root,'install.json'))&&(!process.env.HANDOFF_D
 function empty(){return {step:0,turn:0,retries:0,compactions:0,lastInputTokens:null,contextWindow:null,
   lastTurn:null,lastTotal:null,limit:false,phase:'ready',lastAttempt:null,updatedAt:0}}
 
-// Read only usage events. One byte-limited pass per tick keeps large rollouts
+// Read usage events and tool-pair metadata. One bounded pass per tick keeps large rollouts
 // from monopolizing the desktop pipe. Never act on a partially scanned file.
 export function history(id){
   const m=new RolloutMeter()
-  return ()=>{
-    const path=transcript(id)
+  let path=null
+  return (fast=false)=>{
+    // Resolve the active path before the threshold. Avoid opening the SQLite
+    // index between a usage notification and the next model dispatch.
+    if(!fast||!path)path=transcript(id)
     if(!path)return null
     if(!m.poll(path,4*1024*1024))return false
     if(!m.seen)return null
     return {step:m.step,turn:m.turn,compactions:m.compactions,lastTurn:m.countedId,
       lastTotal:m.lastTotal,lastInputTokens:m.tokens,contextWindow:m.window,updatedAt:m.updated,
-      compactedAt:m.compactedAt}
+      compactedAt:m.compactedAt,paired:!m.used&&m.boundaryTotal!=null&&m.boundaryTotal===m.lastTotal&&m.turnId===m.countedId}
   }
 }
 export function desktopGuard(rpc,{delay=450,clock=Date.now,lookup=history,settings=config,
@@ -43,14 +47,17 @@ export function desktopGuard(rpc,{delay=450,clock=Date.now,lookup=history,settin
   function publish(r,phase){
     const s=r.s
     if(phase)s.phase=r.direct===false&&['ready','waiting'].includes(phase)?'native':phase
-    try{store(guardFile(r.id),{...s,run,updatedAt:clock()})}catch{}
+    try{store(guardFile(r.id),{...s,phase:r.syncing?'syncing':s.phase,stepReady:!r.syncing&&r.direct!==false&&!r.child,run,updatedAt:clock()})}catch{}
   }
+  const live=r=>!closed&&threads.get(r.id)===r
+  const checkpoint=checkpoints({rpc,installed,settings,live,publish,clock})
   function cancel(r){clearTimeout(r.timer);r.serial++}
-  function drop(id){const r=threads.get(id);if(r){cancel(r);clearTimeout(r.timeout);threads.delete(id)}}
+  function drop(id){const r=threads.get(id);if(r){cancel(r);checkpoint.drop(r);clearTimeout(r.syncTimer);clearTimeout(r.timeout);threads.delete(id)}}
   function sync(r){
-    const data=r.scan()
-    if(data===false)return false
-    if(!data)return true
+    const scan=r.scan()
+    if(scan===false)return false
+    if(!scan)return true
+    const {paired,...data}=scan
     const s=r.s
     if(data.compactions>s.compactions){
       const live=!r.seeded?{retries:s.retries,limit:s.limit}:{}
@@ -72,16 +79,26 @@ export function desktopGuard(rpc,{delay=450,clock=Date.now,lookup=history,settin
     }
     return true
   }
+  function hydrate(r){
+    if(!live(r))return
+    try{
+      if(!sync(r)){
+        r.syncing=true
+        r.syncTimer=setTimeout(()=>hydrate(r),5);r.syncTimer.unref();return
+      }
+      if(r.syncing){r.syncing=false;publish(r)}
+    }catch{r.syncing=false}
+  }
   function get(id){
     if(threads.has(id))return threads.get(id)
     if(threads.size>=96){
-      const old=[...threads.values()].find(x=>!x.active&&!x.pending&&!x.checking)
+      const old=[...threads.values()].find(x=>!x.active&&!x.pending&&!x.checking&&!x.cut&&!x.delivery)
       if(!old)return null
       drop(old.id)
     }
     const r={id,s:empty(),active:false,serial:0,scan:lookup(id),resetAt:0}
     threads.set(id,r)
-    try{r.previous=load(guardFile(id));sync(r)}catch{}
+    try{r.previous=load(guardFile(id));hydrate(r)}catch{}
     return r
   }
   function commit(r,itemId){
@@ -92,9 +109,10 @@ export function desktopGuard(rpc,{delay=450,clock=Date.now,lookup=history,settin
     const s=r.s
     r.resetAt=clock()
     Object.assign(s,empty(),{lastTotal:s.lastTotal,lastTurn:r.turnId,compactions:s.compactions+1,lastCompactAt:r.resetAt,compactedAt:r.resetAt})
-    publish(r,'ready')
+    publish(r,r.cut?'resuming':'ready')
   }
   function schedule(r,wait=delay){
+    if(r.cut||r.delivery)return
     // A child may complete native compaction before its first idle event.
     // Still identify its capabilities, without scheduling another compaction.
     if(r.active||!r.sawActive||r.pending||r.committed&&r.direct!==undefined||r.interrupted||r.compacting)return
@@ -153,6 +171,7 @@ export function desktopGuard(rpc,{delay=450,clock=Date.now,lookup=history,settin
     if(method==='thread/started'){
       const r=get(id)
       if(!r)return
+      r.child=!!p.thread.parentThreadId
       if(typeof p.thread.canAcceptDirectInput==='boolean')r.direct=p.thread.canAcceptDirectInput
       if(!r.active&&!r.pending&&!r.sawActive)publish(r,settings().nativeCompactionEnabled&&installed()?'ready':'off')
       return
@@ -163,13 +182,18 @@ export function desktopGuard(rpc,{delay=450,clock=Date.now,lookup=history,settin
     const r=active||method==='turn/started'?get(id):threads.get(id)
     if(!r)return
     const s=r.s
+    if(checkpoint.observe(r,method,p))return
     if(active||method==='turn/started'){
       cancel(r)
       if(!r.active){
         r.active=true;r.sawActive=true;r.interrupted=false;r.completed=false;r.turnId=null;r.committed=false
         r.compacting=!!r.pending;r.failure=false;r.systemError=false;r.failedTurn=null;s.limit=false
       }
-      if(method==='turn/started')r.turnId=p.turn?.id
+      if(method==='turn/started'){
+        r.turnId=p.turn?.id
+        if(!r.child&&!r.noStep)checkpoint.start(r,p.turn)
+        r.noStep=false
+      }
     }else if(method==='thread/status/changed'){
       // This server emits systemError BEFORE the error and failed completion.
       // Keep the record, but never schedule until a matching completion arrives.
@@ -188,6 +212,7 @@ export function desktopGuard(rpc,{delay=450,clock=Date.now,lookup=history,settin
       s.lastTotal=total.totalTokens;s.step++;s.turn+=Number(s.lastTurn!==p.turnId);s.lastTurn=p.turnId
       s.lastInputTokens=last.inputTokens;s.contextWindow=count(modelContextWindow)?modelContextWindow:null
       r.committed=false
+      if(checkpoint.usage(r,settings()))return
     }else if(method==='error'){
       if(!r.active||r.compacting||r.pending||p.turnId&&r.turnId&&r.turnId!==p.turnId)return
       if(p.willRetry)s.retries++
@@ -213,10 +238,16 @@ export function desktopGuard(rpc,{delay=450,clock=Date.now,lookup=history,settin
     }else if(method==='item/completed'&&p.item?.type==='contextCompaction'){
       return commit(r,p.item.id||p.turnId)
     }else return
+    if(r.cut&&r.committed){checkpoint.resume(r);return}
     const c=settings()
     publish(r,!c.nativeCompactionEnabled||!installed()?'off':r.pending||r.compacting?'requested':due(s,c)?'waiting':'ready')
   }
   return {run,beat,receive(method,p){try{receive(method,p)}catch{if(threads.has(p?.threadId))publish(threads.get(p.threadId),'failed')}},
-    clientAction(id){const r=threads.get(id);if(r){cancel(r);r.interrupted=true}},
+    clientAction(id,method,p){
+      const r=threads.get(id)??(method==='turn/start'&&validId(id)?get(id):null)
+      if(!r)return
+      cancel(r);checkpoint.cancel(r);r.interrupted=true
+      if(method==='turn/start')r.noStep=!!(p?.outputSchema||p?.toolOutput||p?.parentTurnId)
+    },
     close(){closed=true;clearInterval(timer);for(const id of threads.keys())drop(id)}}
 }

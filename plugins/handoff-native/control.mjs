@@ -60,7 +60,12 @@ async function main() {
       const desktop=thread?guardStatus(thread):null
       const stats=report(desktop??(thread?read(stateFile(thread)):null))
       return {thread:thread??null,...stats,relayGuardAt:relayLimit(config()),
-        source:desktop?'desktop':stats.observed?'hooks':'unknown',desktopGuard:desktop?.phase??'offline'}
+        source:desktop?'desktop':stats.observed?'hooks':'unknown',desktopGuard:desktop?.phase??'offline',
+        stepContinuation:config().stepContinuation===true,stepReady:desktop?.stepReady===true}
+    }
+    case 'continuation': {
+      if(args.length!==1||!['on','off'].includes(args[0]))throw Error('使用 continuation on 或 continuation off')
+      return updateConfig({stepContinuation:args[0]==='on'})
     }
     case 'guard': {
       if(args.length!==1||!/^\d+$/.test(args[0])) throw Error('使用 guard <保护阈值>，0 关闭')
@@ -78,7 +83,7 @@ async function main() {
     }
     case 'preview': return await preview()
     case 'confirm': case 'cancel': return finish(args[0],command==='confirm')
-    default: throw Error('可用命令 status | on | off | guard <保护线> | set <轮> <步> <百分比> | template <文本> | preview | confirm <编号> | cancel <编号>')
+    default: throw Error('可用命令 status | on | off | continuation on/off | guard <保护线> | set <轮> <步> <百分比> | template <文本> | preview | confirm <编号> | cancel <编号>')
   }
 }
 try { console.log(JSON.stringify(await main(),null,2)) }

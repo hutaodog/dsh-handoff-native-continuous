@@ -1,4 +1,19 @@
-# Handoff Native for Codex 1.1.0 测试记录
+# Handoff Native for Codex 1.2.0 测试记录
+
+2026-12-27 在 Windows 上复测。已安装的启动器通过 8 项连续任务测试和 10 项运行时回归。步数和中转保护线同时设为 94 时，第 94 步只压缩一次，第 95 步自动接续。状态条通过 838 项布局及 52 项窗口检查。独立桌面实例确认启动器和原生服务可以连接，测试实例退出后没有残留进程。未向真实中转站发起限额测试。
+
+使用 Windows 桌面版随附的 Codex CLI 0.180.0-alpha.5.1 和本地模型替身。以下测试都使用临时配置，不需要在真实账号上消耗 94 次请求。
+
+```powershell
+node --test 'test/*.test.js' 'codex/test/*.test.mjs'
+$env:HANDOFF_LONG_TEST='1'
+node --test codex/test/continuous.mjs
+node --test codex/test/runtime.mjs
+```
+
+设置 `HANDOFF_TEST_LAUNCHER` 为已安装的新版启动器路径可改测安装版。连续任务测试仅提交一次用户输入，让模型替身连续执行只读工具。第 94 步的工具结果出现在摘要请求中，第 95 步收到原任务和摘要标记并给出唯一的最终回答。另测同一个任务连续两次压缩、中转保护、最终回答恰好达到阈值、仅空闲模式、拒绝摘要和用户停止。此前的跨回合测试会显式提交下一条用户输入，两项测试的验收条件不同。
+
+## Handoff Native for Codex 1.1.0 测试记录
 
 2026-12-27 在 Windows 上使用 Codex 桌面版 26.1218.6710.0、CLI 0.180.0-alpha.5.1 和 Node 24.24.0 复测。
 

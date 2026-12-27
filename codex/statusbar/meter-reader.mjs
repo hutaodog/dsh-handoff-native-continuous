@@ -51,7 +51,7 @@ export function transcript(id,folder=home) {
 
 // Keep a bounded prefix of unfinished rows. Skip message/summary/tool payloads.
 const prefixLimit=3072
-const envelope=/^\{"timestamp":"([0-9.T:+Z-]+)",(?:"ordinal":\d+,)?"type":"(compacted|event_msg)","payload":\{/
+const envelope=/^\{"timestamp":"([0-9.T:+Z-]+)",(?:"ordinal":\d+,)?"type":"(compacted|event_msg|response_item)","payload":\{/
 export class RolloutMeter {
   constructor() {
     this.slab=Buffer.alloc(128*1024);this.prefix=Buffer.alloc(prefixLimit);this.reset()
@@ -61,6 +61,10 @@ export class RolloutMeter {
     this.slab.fill(0);this.prefix.fill(0);this.updated=0;this.lastTotal=null
     this.turn=0;this.step=0;this.compactions=0;this.tokens=null;this.window=null
     this.turnId=null;this.countedId=null;this.compactedAt=0;this.seen=false
+    this.clearStep()
+  }
+  clearStep() {
+    this.calls=0;this.outputs=0;this.lastOutput=false;this.boundaryTotal=null
   }
   line() {
     const head=this.prefix.toString('ascii',0,Math.min(this.used,200))
@@ -68,14 +72,29 @@ export class RolloutMeter {
     if (!match) return
     const when=Date.parse(match[1])||0
     if (match[2]==='compacted') {
+      this.clearStep()
       this.compactions++;this.step=0;this.turn=0;this.countedId=this.turnId
       this.tokens=null;this.compactedAt=when;this.updated=when;this.seen=true
       return
     }
     const off=match[0].length
+    // Only inspect the item type. Tool arguments, output bodies and chat text
+    // are never parsed. A final message cannot qualify as unfinished work.
+    if (match[2]==='response_item') {
+      const kind=/^"type":"([a-z_]+)"/.exec(head.slice(off))?.[1]
+      this.boundaryTotal=null
+      if (kind==='function_call'||kind==='custom_tool_call')this.calls++
+      this.lastOutput=kind==='function_call_output'||kind==='custom_tool_call_output'
+      if(this.lastOutput)this.outputs++
+      return
+    }
     if (head.startsWith('"type":"task_started",',off)) {
+      this.clearStep()
       this.turnId=/"turn_id":"([a-z0-9_-]{1,120})"/i.exec(this.prefix.toString('ascii',off,this.used))?.[1]??null
       return
+    }
+    if (/^"type":"(?:turn_aborted|task_complete|task_completed|turn_complete|turn_completed)"/.test(head.slice(off))) {
+      this.clearStep();return
     }
     if (!head.startsWith('"type":"token_count","info":{',off)) return
     const body=this.prefix.toString('ascii',off,this.used)
@@ -91,7 +110,10 @@ export class RolloutMeter {
     if (used>0) this.tokens=used
     // Resume events can repeat the last measurement. A zero-input event just
     // after compaction reports usage but is not an extra model request.
+    const paired=this.lastOutput&&this.calls>0&&this.calls===this.outputs
+    this.clearStep()
     if (input>0&&this.lastTotal!==sum) {
+      if(paired)this.boundaryTotal=sum
       this.step++
       if (this.turnId&&this.turnId!==this.countedId){this.turn++;this.countedId=this.turnId}
     }
@@ -127,16 +149,17 @@ export class RolloutMeter {
 
 export function preferences(c=config()) {
   return {enabled:c.nativeCompactionEnabled,turnLimit:c.nativeTurnsSoft,stepLimit:c.nativeStepsSoft,
-    percentLimit:Math.round(c.nativeContextSoft*1000000)/10000,relayGuardAt:relayLimit(c)}
+    percentLimit:Math.round(c.nativeContextSoft*1000000)/10000,relayGuardAt:relayLimit(c),stepContinuation:c.stepContinuation===true}
 }
 export function changePreferences(next) {
-  const {enabled,turnLimit,stepLimit,percentLimit,relayGuardAt=relayLimit(config())}=next
+  const {enabled,turnLimit,stepLimit,percentLimit,relayGuardAt=relayLimit(config()),stepContinuation=config().stepContinuation??false}=next
   if (typeof enabled!=='boolean'||![turnLimit,stepLimit].every(n=>Number.isSafeInteger(n)&&n>=1&&n<=1000000)||
     !Number.isFinite(percentLimit)||percentLimit<=0||percentLimit>100) throw Error('invalid settings')
   return preferences(updateConfig({nativeCompactionEnabled:enabled,nativeTurnsSoft:turnLimit,
-    nativeStepsSoft:stepLimit,nativeContextSoft:percentLimit/100,relayGuardAt}))
+    nativeStepsSoft:stepLimit,nativeContextSoft:percentLimit/100,relayGuardAt,stepContinuation}))
 }
 export function snapshot(m,h,settings=preferences(),guard=null) {
+  if(guard?.phase==='syncing')return {...settings,source:'loading',phase:'syncing'}
   const hooks=!!h&&[h.step,h.turn,h.compactions,h.updatedAt].every(valid)&&
     (!m.seen||(h.updatedAt+4000>=m.updated&&(h.updatedAt>=m.compactedAt||h.lastCompactAt+4000>=m.compactedAt)))
   const active=guard&&[guard.step,guard.turn,guard.compactions,guard.updatedAt].every(valid)&&
@@ -153,7 +176,7 @@ export function snapshot(m,h,settings=preferences(),guard=null) {
   const reserve=settings.relayGuardAt>0?(step+retries)/settings.relayGuardAt:0
   const phase=!settings.enabled?'off':active?guard.phase:'offline'
   const load=settings.enabled?Math.max(reserve,(pct??0)/settings.percentLimit,turn/settings.turnLimit,step/settings.stepLimit):0
-  return {...settings,source,turn,step,count,retries,phase,percent:pct==null?null:Math.round(pct*10)/10,
+  return {...settings,source,turn,step,count,retries,phase,stepReady:!!(active&&guard.stepReady),percent:pct==null?null:Math.round(pct*10)/10,
     tokens:valid(tokens)?tokens:null,window:valid(window)&&window>0?window:null,
     level:load>=1?2:load>=0.8?1:0}
 }

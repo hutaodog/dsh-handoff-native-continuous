@@ -103,7 +103,7 @@ namespace HandoffNative {
     }
     internal sealed class Options:Form {
         NumericUpDown turns,steps,pct,reserve;
-        CheckBox on,auto,manual,mini,light;
+        CheckBox on,auto,manual,mini,light,continuation;
         Button apply;
         Meter meter;
         Position pos;
@@ -134,13 +134,16 @@ namespace HandoffNative {
             ClientSize=new Size(430,508);ShowInTaskbar=false;
             Caption("会话用量",22,16,380,27).Font=new Font(Font.FontFamily,11f,FontStyle.Bold);
             Caption(state.Details,22,45,392,63);
-            on=Check("启用阈值提醒与已接入的空闲自动压缩",22,113,state.enabled);on.Enabled=canEdit;
+            on=Check("启用阈值提醒和自动压缩",22,113,state.enabled);on.Enabled=canEdit;
+            continuation=Check("步骤压缩后自动续接",229,113,state.stepContinuation);
+            continuation.Enabled=canEdit&&on.Checked;
+            on.CheckedChanged+=delegate {continuation.Enabled=canEdit&&on.Checked;};
             turns=Number("轮数",22,state.turnLimit,1000000,0);steps=Number("步数",157,state.stepLimit,1000000,0);
             pct=Number("上下文占用 (%)",292,(decimal)state.percentLimit,100,2);
             Caption("中转保护线",22,209,90,23);
             reserve=new NumericUpDown{Location=new Point(108,206),Width=78,Minimum=0,Maximum=1000000,Value=state.relayGuardAt,Enabled=canEdit};Controls.Add(reserve);
             Caption("次本地请求，填 0 关闭提前保护",195,209,218,23);
-            help=Caption(canEdit?"保护线含可观察的失败和重试。自动模式等到回合结束，无法保证单次长任务不触及服务端上限。":"未读取到插件配置，暂时只能调整外观。",22,244,389,45);
+            help=Caption(canEdit?"保护线含失败和重试。开启续接后，桌面主会话在工具结束且达到步数或保护线时压缩，随后自动继续。":"未读取到插件配置，暂时只能调整外观。",22,244,389,49);
             Caption("显示和启动",22,298,350,27).Font=new Font(Font.FontFamily,11f,FontStyle.Bold);
             manual=Check("保留横向微调",22,336,pos.Manual);mini=Check("精简模式",231,336,pos.Mini);
             bool startWithApp=Program.StartWithCodex;
@@ -157,9 +160,9 @@ namespace HandoffNative {
             apply.Click+=async delegate {
                 apply.Enabled=false;
                 try {
-                    if(canEdit&&(state.enabled!=on.Checked || state.turnLimit!=turns.Value || state.stepLimit!=steps.Value || state.relayGuardAt!=reserve.Value || Math.Round((decimal)state.percentLimit,2)!=pct.Value)){
+                    if(canEdit&&(state.enabled!=on.Checked || state.stepContinuation!=continuation.Checked || state.turnLimit!=turns.Value || state.stepLimit!=steps.Value || state.relayGuardAt!=reserve.Value || Math.Round((decimal)state.percentLimit,2)!=pct.Value)){
                         while(meter.Busy)await Task.Delay(80);
-                        Reading result=await meter.Call(new {action="set",enabled=on.Checked,turnLimit=(int)turns.Value,stepLimit=(int)steps.Value,percentLimit=pct.Value,relayGuardAt=(int)reserve.Value});
+                        Reading result=await meter.Call(new {action="set",enabled=on.Checked,stepContinuation=continuation.Checked,turnLimit=(int)turns.Value,stepLimit=(int)steps.Value,percentLimit=pct.Value,relayGuardAt=(int)reserve.Value});
                         if(result.source!="saved")throw new IOException();
                     }
                     if(auto.Checked!=startWithApp){Startup.Configure(auto.Checked);startWithApp=auto.Checked;}

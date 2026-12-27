@@ -60,6 +60,19 @@ test('Resume duplicates, incomplete writes, long messages and truncation',()=>{
   appendFileSync(f,'\n');m.poll(f);assert.equal(m.step,4)
   writeFileSync(f,start('new')+tokens(10,10,null));m.poll(f);assert.equal(m.step,1);assert.equal(snapshot(m).percent,null)
 })
+test('large transcript exposes a boundary only after complete tool pairs and a fresh usage record',()=>{
+  const f=join(dir,'big'),m=new RolloutMeter(),row=type=>line({type},'response_item')
+  const pair=row('custom_tool_call')+row('custom_tool_call_output')
+  writeFileSync(f,start('first')+line({type:'message',text:'x'.repeat(17*1024*1024)},'response_item')+
+    row('function_call')+row('function_call_output')+pair+tokens(50))
+  for(let i=0;i<4;i++){assert.equal(m.poll(f,4*1024*1024),false);assert.equal(m.boundaryTotal,null)}
+  assert.equal(m.poll(f),true);assert.equal(m.boundaryTotal,50)
+  appendFileSync(f,row('function_call')+pair+tokens(100));m.poll(f);assert.equal(m.boundaryTotal,null)
+  appendFileSync(f,pair+row('message')+tokens(150));m.poll(f);assert.equal(m.boundaryTotal,null)
+  appendFileSync(f,pair+tokens(200)+line({type:'turn_aborted'}));m.poll(f);assert.equal(m.boundaryTotal,null)
+  appendFileSync(f,pair+tokens(250)+line({},'compacted'));m.poll(f);assert.equal(m.boundaryTotal,null)
+  assert.equal(snapshot(m,null,preferences(),{phase:'syncing'}).source,'loading')
+})
 test('Only committed compaction clears counts and a continuation is not a new turn',()=>{
   const f=join(dir,'compact');const m=new RolloutMeter()
   writeFileSync(f,seed+line({type:'context_compacted'}));m.poll(f);assert.equal(m.step,3)
@@ -84,7 +97,8 @@ test('Warn at 80%, mark due at threshold, allow disabling extra reminders',()=>{
 })
 test('Settings use plugin validation, preserve templates and never expose private fields',()=>{
   updateConfig({handoffPrompt:'PRIVATE_TEST_TAG'})
-  const next={enabled:true,stepLimit:21,turnLimit:18,percentLimit:75.5,relayGuardAt:80}
+  const next={enabled:true,stepLimit:21,turnLimit:18,percentLimit:75.5,relayGuardAt:80,stepContinuation:true}
+  assert.throws(()=>changePreferences({...next,stepContinuation:'true'}))
   assert.deepEqual(changePreferences(next),next);assert.equal(config().nativeContextSoft,.755)
   assert.equal(config().handoffPrompt,'PRIVATE_TEST_TAG');assert.throws(()=>changePreferences({...next,stepLimit:0}))
   assert.throws(()=>changePreferences({...next,enabled:'false'}));assert.throws(()=>changePreferences({...next,percentLimit:101}))

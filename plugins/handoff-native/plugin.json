@@ -1,7 +1,7 @@
 {
   "name": "handoff-native",
-  "version": "1.1.0",
-  "description": "按会话跟踪轮数、步数和原生压缩次数，支持交接预览。配套 Windows 桌面或终端启动器可在回合结束后按阈值请求自动压缩。",
+  "version": "1.2.0",
+  "description": "按会话跟踪轮数、步数和原生压缩次数，支持交接预览。Windows 桌面启动器可选在工具步骤结束后压缩，在同一会话自动继续未完成的任务。",
   "author": {
     "name": "hutaodog"
   },

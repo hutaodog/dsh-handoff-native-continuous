@@ -67,6 +67,7 @@ export function locked(file, change) {
 }
 export function validate(c) {
   if (typeof c.nativeCompactionEnabled !== 'boolean' ||
+      (c.stepContinuation!==undefined&&typeof c.stepContinuation!=='boolean') ||
       !Number.isSafeInteger(relayLimit(c)) || relayLimit(c)<0 || relayLimit(c)>1000000 ||
       ![c.nativeTurnsSoft,c.nativeStepsSoft].every(n=>Number.isSafeInteger(n) && n>0) ||
       !(Number.isFinite(c.nativeContextSoft) && c.nativeContextSoft > 0 && c.nativeContextSoft <= 1)) {

@@ -4,13 +4,13 @@
 
 | 使用环境 | 下载和安装 | 达到阈值后 |
 | --- | --- | --- |
-| **Codex 桌面版** | [下载 Codex v1.1.0 ZIP](https://github.com/hutaodog/dsh-handoff-native-continuous/releases/download/codex-v1.1.0/handoff-native-codex-1.1.0.zip) · [Windows 安装指南](./CODEX.md) | 可选接入空闲自动压缩，默认在本地累计 80 次请求时提前保护，保留 85 轮、94 步和 90% 上下文阈值 |
+| **Codex 桌面版** | [Windows 安装指南](./CODEX.md) · [已发布的版本](https://github.com/hutaodog/dsh-handoff-native-continuous/releases) | v1.2.0 增加可选的[步骤压缩与自动续接](./CODEX.md#步骤压缩后自动续接)，保留空闲调度和中转保护 |
 | **Codex 终端版** | 安装后通过 [Start-Codex.cmd](./codex/Start-Codex.cmd) 启动 | 信任三个钩子后按阈值请求原生压缩 |
 | **DeepSeek Harness (DSH)** | [下载 DSH v1.3.0 TGZ](https://github.com/hutaodog/dsh-handoff-native-continuous/releases/download/v1.3.0/dsh-handoff-native-continuous-1.3.0.tgz) · [安装指南](#安装-v130) | 主会话和子代理各自计数，达到任一阈值后等待安全时机压缩 |
 
 ## Handoff Native for Codex
 
-完整解压 [Codex v1.1.0 安装包](https://github.com/hutaodog/dsh-handoff-native-continuous/releases/tag/codex-v1.1.0) 或克隆本仓库。在含有 `CODEX.md` 的目录打开 PowerShell 7，依次运行下面的命令。第三条设置当前用户的 `CODEX_CLI_PATH`，供原图标启动时接入桌面调度。第四条安装可选状态条。完成后等任务结束，完全退出再打开 Codex。
+使用本版源码或完整解压 Codex v1.2.0 安装包。在含有 `CODEX.md` 的目录打开 PowerShell 7，依次运行下面的命令。第三条设置当前用户的 `CODEX_CLI_PATH`，供原图标启动时接入桌面调度。第四条安装可选状态条。完成后等任务结束，完全退出再打开 Codex。
 
 ```powershell
 .\codex\Start-Codex.cmd install

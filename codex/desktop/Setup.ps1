@@ -8,7 +8,7 @@ $receipt=Join-Path $root 'install.json'
 $owner='hutaodog/handoff-native:desktop-1'
 $homeDir=if($env:CODEX_HOME){$env:CODEX_HOME}else{Join-Path $HOME '.codex'}
 $dataDir=Join-Path $homeDir 'plugins\data\handoff-native-hutaodog-local'
-$files=@('codex\desktop\server.mjs','codex\desktop\guard.mjs','codex\statusbar\meter-reader.mjs',
+$files=@('codex\desktop\server.mjs','codex\desktop\guard.mjs','codex\desktop\checkpoint.mjs','codex\statusbar\meter-reader.mjs',
     'plugins\handoff-native\lib\storage.mjs','plugins\handoff-native\lib\thresholds.mjs','LICENSE')
 $localFiles=$files+@('HandoffCodex.exe','resources.txt','enabled','.owner')
 $variable='CODEX_CLI_PATH'
@@ -115,6 +115,10 @@ try{
         if((Get-UserCli) -eq $exe){Set-UserCli $before}
         [IO.File]::Delete($temp);throw
     }
-    if($old){Remove-GuardFiles (Join-Path $root $old.build)}
+    # The running app server keeps its old, already loaded guard until normal
+    # shutdown. An upgrade must not disable it in the middle of a user's task.
+    if($old -and -not (Get-Process -Name HandoffCodex -ErrorAction SilentlyContinue | Where-Object Path -eq $previousExe)){
+        Remove-GuardFiles (Join-Path $root $old.build)
+    }
     Show-GuardStatus
 }finally{if(-not $keep){Remove-GuardFiles $target}}

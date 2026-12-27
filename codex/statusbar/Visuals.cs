@@ -22,15 +22,20 @@ namespace HandoffNative {
         public int level {get;set;}
         public int relayGuardAt {get;set;}
         public int retries {get;set;}
+        public bool stepContinuation {get;set;}
+        public bool stepReady {get;set;}
         public string phase {get;set;}
         public bool Ready {get {return source=="hooks"||source=="estimate"||source=="desktop";}}
         public string Mode {get {
             if(!enabled||phase=="off")return "关闭";
+            if(phase=="syncing")return "同步中";
+            if(phase=="resuming")return "续接中";
+            if(phase=="unconfirmed")return "待核对";
             if(phase=="requested")return "压缩中";
             if(phase=="failed")return "待核对";
             if(phase=="waiting")return "待空闲";
             if(phase=="native")return "仅原生";
-            return phase=="ready"?"自动":"仅提醒";
+            return phase=="ready"?(stepContinuation&&stepReady?"续接":"自动"):"仅提醒";
         }}
         public string Tag {get {
             if(source=="idle") return "请打开本地会话";
@@ -45,7 +50,12 @@ namespace HandoffNative {
             if(Ready && tokens.HasValue && window.HasValue)
                 desc=String.Format("上下文约 {0}    {1:N0} / {2:N0} tokens\n",Usage,tokens,window)+desc;
             if(Ready) desc+="  ·  "+Mode+"  ·  额外失败或重试 "+retries+" 次\n"+
-                (!enabled?"插件调度已关闭":phase=="native"?"此线程仅支持 Codex 原生上下文压缩":phase=="failed"?"压缩未确认，请检查会话并按需执行 /compact":phase=="requested"?"已请求压缩，等待完成记录":phase=="waiting"?"保护已触发，等待会话空闲":phase=="ready"?"空闲自动压缩已接入":"自动压缩未接入，可在会话里输入 /compact");
+                (!enabled?"插件调度已关闭":phase=="native"?"此线程仅支持 Codex 原生上下文压缩":
+                 phase=="unconfirmed"?"未确认自动续接，请核对当前任务是否仍在运行":
+                 phase=="syncing"?"正在读取本次会话的历史计数":phase=="resuming"?"已压缩，正在核对会话并续接":
+                 phase=="failed"?"压缩未确认，请检查会话并按需执行 /compact":phase=="requested"?"已请求压缩，等待完成记录":
+                 phase=="waiting"?"保护已触发，等待下一个安全时机":
+                 phase=="ready"?(stepContinuation&&stepReady?"已开启工具步骤结束后压缩并续接":"空闲自动压缩已接入"):"自动压缩未接入，可在会话里输入 /compact");
             return desc;
         }}
     }

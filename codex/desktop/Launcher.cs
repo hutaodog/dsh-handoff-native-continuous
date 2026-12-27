@@ -4,7 +4,7 @@ using System.IO;
 using System.Text;
 using System.Text.RegularExpressions;
 
-[assembly:System.Reflection.AssemblyFileVersion("1.1.0.0")]
+[assembly:System.Reflection.AssemblyFileVersion("1.2.0.0")]
 namespace HandoffNative {
     // Resolve the original Store binaries, never a PATH entry or another wrapper.
     static class Launcher {

@@ -9,15 +9,18 @@ import {fileURLToPath} from 'node:url'
 import {desktopGuard} from './guard.mjs'
 
 const watched=new Set(['thread/started','thread/status/changed','thread/closed','thread/archived','thread/deleted',
-  'thread/reverted','turn/started','turn/completed','error','thread/tokenUsage/updated','item/started','item/completed'])
+  'thread/reverted','thread/queue/changed','turn/started','turn/completed','error','thread/tokenUsage/updated','item/started','item/completed'])
 const actions=new Set(['turn/start','turn/interrupt','turn/steer','thread/compact/start','thread/rollback',
-  'thread/revert','thread/archive','thread/unsubscribe','thread/queue/add','thread/settings/update'])
-const requests=new Set(['thread/turns/list','thread/queue/list','thread/read','thread/compact/start'])
+  'thread/revert','thread/archive','thread/delete','thread/unsubscribe','thread/queue/add','thread/queue/start','thread/queue/update',
+  'thread/settings/update','turn/settings/update','thread/goal/set','thread/goal/clear'])
+const requests=new Set(['thread/turns/list','thread/queue/list','thread/read','thread/compact/start','turn/start'])
 export function transport(send,options){
   const prefix='handoff-'+randomUUID()+'-',pending=new Map()
   let seq=0,ready=false,closed=false,initId=null
   function rpc(method,params){
     if(closed||!ready||!requests.has(method))throw Error('not available')
+    if(method==='turn/start'&&(!Array.isArray(params.input)||params.input.length||!params.parentTurnId||
+      Object.keys(params).some(k=>!['threadId','input','parentTurnId','rootTurnId'].includes(k))))throw Error('invalid continuation')
     const id=prefix+(++seq)
     return new Promise((resolve,reject)=>{
       const timer=setTimeout(()=>{pending.delete(id);reject(Error('timeout'))},12000);timer.unref()
@@ -36,7 +39,7 @@ export function transport(send,options){
       if(ready&&/"(?:turn|thread)\//.test(line)){
         const msg=JSON.parse(line)
         if(msg.id!=null&&['thread/resume','thread/start'].includes(msg.method)&&opening.size<128)opening.add(msg.id)
-        if(actions.has(msg.method))guard.clientAction(msg.params?.threadId)
+        if(actions.has(msg.method))guard.clientAction(msg.params?.threadId,msg.method,msg.params)
       }
     }catch{}
     send(line)
@@ -64,6 +67,7 @@ export function transport(send,options){
       if(ready&&line.includes('"method"')&&/"(?:turn|thread|item)\/|"error"/.test(line)){
         const msg=JSON.parse(line)
         if(msg.id==null&&watched.has(msg.method))guard.receive(msg.method,msg.params)
+        if(msg.id!=null&&msg.params?.threadId)guard.clientAction(msg.params.threadId,'serverRequest')
       }
     }catch{}
     return true
