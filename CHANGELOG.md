@@ -1,5 +1,12 @@
 # Changelog
 
+## [Handoff Native for Codex 1.1.0](https://github.com/hutaodog/dsh-handoff-native-continuous/releases/tag/codex-v1.1.0) — 2026-12-27
+
+- 新增可选的 [Windows 桌面启动器](./CODEX.md#安装与检查)。从原图标打开 Codex，达到阈值后，启动器会等回合结束、会话空闲且没有排队输入时请求原生压缩。
+- 新增默认 80 次的中转保护线，计入本地可观察的失败和重试。保留 85 轮、94 步、90% 上下文阈值。单个长回合仍可能触及服务端限制。
+- 主会话和子代理分别计数。V1 子代理可在空闲时自动压缩，V2 子代理仅支持 Codex 原生上下文策略。状态条 1.3.0 显示当前会话的调度状态。
+- [测试记录](./CODEX-TESTS.md)包括重启后恢复计数、第 80 步和第 94 步的边界测试，以及摘要被拒绝时保留计数的检查。
+
 ## Handoff Native for Codex 1.0.0 — 2026-12-26
 
 - 新增 [Codex 插件](./CODEX.md) 和终端启动器，沿用 85 轮、94 步、90% 的默认阈值。首次安装保留用户已有的回合末压缩设置。
